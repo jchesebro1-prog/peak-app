@@ -14067,3 +14067,15 @@ Jeff, Dec 4: "Hide Video and Labor rates and yes add the stamp."
 - The name is stored as it was at the time; a later rename is not reflected.
 - CSV: the two columns come after the existing six. JSON: a top-level `changes` object, so `rates` stays a map of numbers.
 - No migration, no env var.
+
+## D1352. A typed quantity or price commits on a pause in typing (#382, 2026-12-04)
+
+Jeff, Dec 4: autosave "isn't saving" on a Draft whose chip read Saved ✓.
+
+- **Cause:** `section-card.tsx` held Quantity, Unit sell, Extended sell and the system Sell box as uncontrolled inputs that called their setter only in `onBlur`. Until then the hook's `sections` had not changed, so `markEdit` never ran and the live save had nothing to send.
+- **Fix:** one controlled `TypedField` (`src/app/(app)/estimator/typed-field.tsx`) for the four boxes. It commits on Enter / blur as before and after `TYPING_PAUSE_MS` (700 ms) of no typing. Pure rules in `src/lib/estimate-live-save/typed-field.ts`: `idleCommits` (changed and holds a digit) and `blurCommits` (typed, not the value shown, not the value the pause just committed).
+- **Why a pause and not every keystroke:** each commit re-derives the sections (discounts, bonus lines) and a half-typed "1" of "150" would be saved and priced. Why controlled: the old boxes were re-keyed by value, so a commit while focused would remount the box and drop the cursor.
+- **Default taken:** leaving an untouched box commits nothing. Before, every blur called the setter, which marked an edit and, on Unit sell, stamped the line hand-priced.
+- **Default taken:** an emptied box does not commit on a pause (quantity would save as 0, the Sell box would clear a typed price); it still commits on Enter or leaving.
+- Not covered: a reload or Back inside the 700 ms window. The other commit-on-leave boxes (quote name, category, group rename, bidder fields, bonus share) are unchanged.
+- No migration, no env var. Checks in `scripts/test-estimate-live-save.ts` (`typedFieldChecks`).

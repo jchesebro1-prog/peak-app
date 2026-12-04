@@ -26,6 +26,7 @@ import { ACCENT_INK, ACCENT_SOFT } from "./est-ui";
 import { isCustomLineEditable } from "./custom-part-edit";
 import { isLaborLineEditable } from "./labor-group";
 import CatalogPicker from "./catalog-picker";
+import TypedField from "./typed-field";
 import { MATERIAL_CSV_TEMPLATE, parseMaterialCsv, readCsvFile, summarizeCsvErrors, type ImportedMaterial } from "./material-csv";
 import { MAX_KEY_PRODUCTS, keyProductStar } from "./narrative";
 import { DISCIPLINES, DISCIPLINE_LABEL, autoDisciplineLabel, type ScopeDiscipline } from "@/lib/estimate-output/fields";
@@ -688,18 +689,11 @@ export default function SectionCard(p: SectionCardProps) {
                 </span>
                 <div style={{ display: "flex", flexDirection: "column", gap: 3 }}>
                   <div style={{ display: "flex", alignItems: "center", gap: 7 }}>
-                    <input
-                      type="text"
+                    {/* #267: an unchanged box (it shows the formatted price) is not a typed price — TypedField skips it. */}
+                    <TypedField
                       inputMode="decimal"
-                      key={"sell-" + fmt(subtotal) + (sellSet ? "-set" : "")}
-                      defaultValue={fmt(subtotal)}
-                      onKeyDown={(e) => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); }}
-                      onBlur={(e) => {
-                        // #267: an unchanged box (it shows the formatted
-                        // price) is not a typed price.
-                        if (e.target.value.trim() === fmt(subtotal)) return;
-                        p.onSetSell(e.target.value);
-                      }}
+                      shown={fmt(subtotal)}
+                      onCommit={p.onSetSell}
                       title="Type this system's sell price (freight included) — used exactly; the line prices stay as they are and the markup follows"
                       aria-label="System sell price"
                       style={{
@@ -1501,14 +1495,11 @@ export default function SectionCard(p: SectionCardProps) {
                     >
                       –
                     </button>
-                    <input
-                      key={it.qty}
+                    <TypedField
                       className="est-input"
-                      defaultValue={String(it.qty)}
-                      onBlur={(e) => p.onSetQty(it.id, e.target.value)}
-                      onKeyDown={(e) => {
-                        if (e.key === "Enter") (e.target as HTMLInputElement).blur();
-                      }}
+                      shown={String(it.qty)}
+                      onCommit={(v) => p.onSetQty(it.id, v)}
+                      aria-label={`Quantity for ${it.desc}`}
                       style={{
                         width: 42,
                         height: 24,
@@ -1601,12 +1592,10 @@ export default function SectionCard(p: SectionCardProps) {
                     </div>
                   )}
                   <div style={{ display: "flex", alignItems: "center", gap: 5, justifyContent: "flex-end" }}>
-                    <input
-                      key={it.price + "|" + ext}
+                    <TypedField
                       className="est-input"
-                      defaultValue={String(round2(it.price))}
-                      onBlur={(e) => p.onSetPrice(it.id, e.target.value)}
-                      onKeyDown={(e) => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); }}
+                      shown={String(round2(it.price))}
+                      onCommit={(v) => p.onSetPrice(it.id, v)}
                       aria-label={`Unit sell for ${it.desc}`}
                       style={{ width: "100%", maxWidth: 92, height: 24, textAlign: "right", border: "1px solid #e4e7ec", borderRadius: 6, fontFamily: "var(--font-mono)", fontVariantNumeric: "tabular-nums", fontSize: 11.5, color: "#5b616e" }}
                     />
@@ -1614,12 +1603,10 @@ export default function SectionCard(p: SectionCardProps) {
                       {it.qty * it.cost > 0 ? Math.round(lineMarkup * 100) + "%" : "—"}
                     </span>
                   </div>
-                  <input
-                    key={it.price + "|" + ext}
+                  <TypedField
                     className="est-input"
-                    defaultValue={String(round2(ext))}
-                    onBlur={(e) => p.onSetExtSell(it.id, e.target.value)}
-                    onKeyDown={(e) => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); }}
+                    shown={String(round2(ext))}
+                    onCommit={(v) => p.onSetExtSell(it.id, v)}
                     aria-label={`Extended sell for ${it.desc}`}
                     style={{ width: "100%", boxSizing: "border-box", height: 24, textAlign: "right", border: "1px solid #e4e7ec", borderRadius: 6, fontFamily: "var(--font-mono)", fontVariantNumeric: "tabular-nums", fontSize: 11.5, color: "#5b616e", fontWeight: 600 }}
                   />

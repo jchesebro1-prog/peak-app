@@ -9,6 +9,7 @@ import { canAutoSave, DEBOUNCE_MS, flushLanded, INITIAL_LIVE_STATE, liveStatusOf
 import { chipLabel, conflictMessage, LIVE_COPY } from "../src/lib/estimate-live-save/copy";
 import { liveKey } from "../src/lib/estimate-live-save/live-key";
 import { type QuotePdfState } from "../src/lib/quote-pdf/state";
+import { blurCommits, idleCommits, TYPING_PAUSE_MS } from "../src/lib/estimate-live-save/typed-field";
 import { limitToLivePatch, liveSaveEligible, liveSaveRefusal, saveAdoptsStatus, saveGoesLive } from "../src/lib/estimate-live-save/rules";
 import { COALESCE_MS, diffEdit, emptyUndoHistory, mapSnapshots, recordEdit, takeRedo, takeUndo, UNDO_CAP, type UndoSnap } from "../src/lib/estimate-live-save/undo";
 
@@ -18,7 +19,27 @@ const sec = (id: string, items: SpecItem[], extra: Partial<SpecSection> = {}): S
   ({ id, name: "Sys " + id, kind: "materials", mfr: "", freightPct: 5, items, ...extra }) as SpecSection;
 const snap = (sections: SpecSection[]): UndoSnap => ({ sections, groups: [], vendorQuotes: [] });
 
+/** #382 — a typed quantity or price commits on a pause in typing, so it can't sit unsaved behind "Saved ✓". */
+function typedFieldChecks(ok: Ok) {
+  ok(TYPING_PAUSE_MS > 0 && TYPING_PAUSE_MS <= 1000, "typed field: the pause is under a second");
+  ok(idleCommits("20", "9"), "typed field: a new number commits on a pause");
+  ok(idleCommits(" 1,250.50 ", "1,000.00"), "typed field: a formatted number commits on a pause");
+  ok(!idleCommits("9", "9") && !idleCommits(" 9 ", "9"), "typed field: an unchanged value does not commit");
+  ok(!idleCommits("", "9") && !idleCommits("  ", "9"), "typed field: an emptied box waits for Enter or leaving it");
+  ok(!idleCommits("-", "9") && !idleCommits("$", "9") && !idleCommits(".", "9"), "typed field: a half-typed value with no digit waits");
+  ok(blurCommits("20", "9", null), "typed field: leaving the box commits what was typed");
+  ok(blurCommits("", "9", null), "typed field: leaving an emptied box still commits (the handler decides)");
+  ok(!blurCommits(null, "9", null), "typed field: leaving an untouched box commits nothing");
+  ok(!blurCommits("9", "9", null), "typed field: leaving a box typed back to its value commits nothing");
+  ok(!blurCommits("20", "20", "20") && !blurCommits("5000", "5,000.00", "5000"), "typed field: a value the pause already committed is not committed twice");
+  ok(blurCommits("21", "20", "20"), "typed field: more typing after a pause commits on leaving");
+  const card = readFileSync(join(__dirname, "../src/app/(app)/estimator/section-card.tsx"), "utf8");
+  ok(!/onBlur=\{\(e\) => p\.onSet(Qty|Price|ExtSell)\(/.test(card), "typed field: no line box commits only on leaving it");
+  ok((card.match(/<TypedField\b/g) || []).length === 4, "typed field: quantity, unit sell, extended sell and system sell use TypedField");
+}
+
 export async function liveSavePureChecks(ok: Ok) {
+  typedFieldChecks(ok);
   livePdfPreparingChecks(ok);
   // diffEdit labels
   const a = snap([sec("A", [line(1), line(2)])]);

@@ -19982,7 +19982,7 @@ import type { SpecItem as S267Item, SpecSection as S267Section } from "@/app/(ap
   ok(/const setMarkupAll[\s\S]{0,200}clearSellOverride\(s\)/.test(cli267) && /const setSystemMarkup[\s\S]{0,300}clearSellOverride\(s\)/.test(cli267), "#267: both markup sliders clear the typed system sell");
   ok(cli267.includes("const sub = systemSellTotal(sec);"), "#267: the systems sidebar lists each system's actual price");
   const card267 = read267("src/app/(app)/estimator/section-card.tsx");
-  ok(card267.includes("const subtotal = systemSellTotal(sec);") && card267.includes("p.onSetSell(e.target.value)") && !card267.includes("p.onSetMarkup(String(m))"), "#267: the Sell box sets the system price, never the line markup");
+  ok(card267.includes("const subtotal = systemSellTotal(sec);") && card267.includes("onCommit={p.onSetSell}") && !card267.includes("p.onSetMarkup(String(m))"), "#267: the Sell box sets the system price, never the line markup");
   ok(card267.includes("Reset to auto") && card267.includes("Round to ${SYSTEM_PRICE_STEP}") && card267.includes("Rounded to ${sec.priceRound}"), "#267: the card shows Reset to auto, Round to $25 and the rounding hint");
   const qd267 = read267("src/app/(app)/estimator/quote-document.tsx");
   ok(qd267.includes("const sub = systemSellTotal(sec);") && qd267.includes("rows.reduce((a, cl) => a + cl.ext, 0)"), "#267: the customer document's system subtotals and labor lines read the system price");

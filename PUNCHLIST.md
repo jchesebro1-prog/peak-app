@@ -13109,3 +13109,19 @@ Jeff, Dec 4, on #380's open items: "Hide Video and Labor rates and yes add the s
 - Reset every rate now leaves the hidden Video rates alone. Say if it should reset them too.
 - A Labor part can still be added by typing its SKU in the Estimator's CSV batch-add, and is still listed in the Assembly Builder search and the track / pipe / lineset part search in Estimating Rules. Say whether to hide them there.
 - A stamp keeps the person's name as it was at the time of the change.
+
+## 382. A typed quantity or price saves without leaving the box — DONE 2026-12-04 (D1352)
+
+Jeff, Dec 4: "We also need to double check why autosave isn't saving" (a Draft; the chip said Saved ✓).
+
+- **Cause found:** on the Estimator's Build step, a line's Quantity, Unit sell and Extended sell and a system's Sell price were written only on Enter or on leaving the box. A number typed and left in the box reached nothing: the chip stayed "Saved ✓", and a reload, a closed tab or Back lost it with no warning. Reproduced on a scratch copy of main (typed 20 over 9, waited 5 s, reloaded: 9).
+- **Fix:** those four boxes now also write after a 0.7 s pause in typing, so the live save picks the value up while the cursor is still in the box. Enter and leaving the box work as before. An emptied or half-typed box (no digit yet) still waits for Enter or leaving it.
+- **Also changed:** tabbing through one of these boxes without typing no longer counts as an edit (it used to trigger a save and, on Unit sell, a hand-priced line).
+- **Not confirmed as Jeff's case.** Everything else tried saved and survived a reload: first line on a new estimate, system name, Room, quote name, customer, category, cover note, assumptions, install timeframe, Build package switches, payment terms, and leaving through the app's links and Back.
+
+**Gates:** tsc 0 errors; eslint 0 errors on the changed files; test:specs exit 0 (10,706 PASS, 0 FAIL); next build passes; test:smoke ALL PASSED. Checked in a browser on a scratch database: typed 2, paused, typed 0 without leaving the box; the total moved, the cursor stayed, and the reload showed 20.
+
+**Remaining (Jeff):**
+- Say whether this was the case you hit. If not: which box or button, and what was missing after you came back.
+- A value typed and abandoned within 0.7 s (reload or Back straight after the last key) is still lost.
+- Not changed: the system markup and freight boxes, configurators and the custom-part form were not re-checked for the same pattern beyond a search for commit-on-leave boxes (quote name, category, group rename, bidder link / bid number, bonus share commit on leaving; none of them is covered by the chip).
