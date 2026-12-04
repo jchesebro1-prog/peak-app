@@ -13079,7 +13079,7 @@ Jeff, Nov 24: remove the client views; Build package is just Datasheets and BOM 
 - Say whether the unmounted Narrative / Client package screens and the cut-sheet menu entry should now be deleted.
 - The Datasheets cover on screen is an approximation of the PDF's cover.
 
-## 380. Install labor rates move to Estimating Rules — BUILT 2026-12-04, not merged (D1350)
+## 380. Install labor rates move to Estimating Rules — DONE 2026-12-04 (D1350)
 
 Jeff, Dec 4: "Can labor live in estimating rules for the selected disciplines?" then "Yes, include all." Configure labor's rates were the cost of the catalog's Labor parts; they are now an **Install labor** group in Estimating Rules. See D1350.
 
