@@ -164,6 +164,11 @@ Account from the user menu. Everything below exists in the code today.
 - **Every Estimating Rules rate carries a "changed by / when" stamp** (#381):
   blob `pricing_rule_stamps`, written only when `setValue` / `resetValue` /
   `resetAll` get an actor (`src/lib/pricing-rule-stamps.ts`). Display-only.
+- **Typed quantity / price boxes commit on a pause** (#382): a line's Quantity,
+  Unit sell, Extended sell and a system's Sell box are `TypedField`
+  (`estimator/typed-field.tsx`, rules in `src/lib/estimate-live-save/typed-field.ts`):
+  Enter, leaving the box, or 0.7 s without typing. A box that commits only on
+  blur never reaches the live save, so the chip reads "Saved ✓" over lost work.
 - **The customer document is the BOM estimate** (#379, 2026-11-24): an estimate
   saved in the Estimator carries `Quote.bomEstimate`, and `bomOutputOf` /
   `revisionBomOutput` (`src/lib/estimate-box-sale/rules.ts`) switch the PDF, the
