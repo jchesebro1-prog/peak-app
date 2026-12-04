@@ -152,6 +152,13 @@ Account from the user menu. Everything below exists in the code today.
   track (`src/lib/track-engine.ts`, `track-path/`), pipe and lineset
   (`src/lib/rigging-config/`), fixture assemblies, labor, vendor quotes
   (`src/lib/vendor-quotes/`).
+- **Configure labor's rates live in Estimating Rules → Install labor** (#380):
+  settings blob `install_labor_rates`, keyed by rate SKU (`RIG-LBR`, `TVL-MIL`…),
+  read through `getInstallLaborRates()` in `src/lib/stores/pricing.ts`; the SKU
+  list and defaults are the pure `src/lib/install-labor-rates.ts`. The blob was
+  seeded once from the catalog's Labor part costs (stamp `_seeded`); those
+  catalog rows stay but nothing prices labor from them. Dollar rates — never add
+  the blob to the markup conversion's `MARGIN_KEYS`.
 - **The customer document is the BOM estimate** (#379, 2026-11-24): an estimate
   saved in the Estimator carries `Quote.bomEstimate`, and `bomOutputOf` /
   `revisionBomOutput` (`src/lib/estimate-box-sale/rules.ts`) switch the PDF, the

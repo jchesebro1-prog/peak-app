@@ -14042,3 +14042,17 @@ Jeff, Nov 24: "You can remove the client views, just let's do Build Package as j
 - **Kept, not deleted**: stored narrative text, key products, client goals, cover fields, drawings and package documents; the narrative render code (old revisions still use it); `package-narrative-tab.tsx` and `client-package-tab.tsx` (unmounted). The Build cards no longer show the Customer chip, Discipline, the narrative snippet or the key-product star. The More menu's Cut sheets entry is unchanged.
 - Readiness: Build package reads "✓ Ready" once saved, and Send & track no longer warns about narrative intros. The Package checklist lists parts without a datasheet only. Send & track gained Download estimate PDF and Download datasheet package links.
 - Tests removed for the retired screens are listed in `docs/removal-379-pruned-tests.txt`.
+
+## D1350. Configure labor's rates live in Estimating Rules, seeded once from the catalog (#380, 2026-12-04)
+
+Jeff, Dec 4: "Can labor live in estimating rules for the selected disciplines?" Offered the discipline rates alone or with the shop and travel rates; he said "Yes, include all."
+
+- **Where:** a fourth engine-backed group, Install labor (`store: "labor"`), over the settings blob `install_labor_rates`, keyed by the same rate SKUs Configure labor already asks for. 22 rows, defaults = the old `LABOR_RATES_FALLBACK` map, now the pure `src/lib/install-labor-rates.ts`.
+- **One-time seed, not a live read:** the first read copies each catalog Labor part's cost into the blob under `updateBlob`'s row lock and stamps `_seeded`. A stored value wins, then a finite catalog cost of 0 or more, then the default. After the stamp the catalog is never read. Default taken: a live fallback to the catalog was rejected because an unedited rate would still follow catalog edits.
+- **Reset** (per row and Reset all) goes to the built-in default, never back to the catalog. Reset all also stamps, so a never-seeded database does not seed later.
+- **The seed does not clamp** to a row's min/max: a catalog cost above the max is kept until someone edits the row.
+- **Catalog Labor parts stay.** Nothing prices a configured labor line from them: labor lines carry generated `LAB-…` SKUs and Revise, tier re-pricing and Copy / Load system all skip them. A Labor part added from the picker as a plain line still prices from the catalog.
+- **Video** keeps its three rows although Configure labor offers no Video scope; only an older labor draft reads them.
+- **Not built:** a per-rate "last changed by / when" stamp. Offered; Jeff's "include all" was read as all rates.
+- No migration, no env var. Rollback is safe: older code reads the catalog again.
+- A preview deploy of this branch would run the seed against the shared production database. The values are the same ones production would write, frozen at that moment.

@@ -13078,3 +13078,20 @@ Jeff, Nov 24: remove the client views; Build package is just Datasheets and BOM 
 - Confirm estimates already sent should keep their narrative link and PDF.
 - Say whether the unmounted Narrative / Client package screens and the cut-sheet menu entry should now be deleted.
 - The Datasheets cover on screen is an approximation of the PDF's cover.
+
+## 380. Install labor rates move to Estimating Rules — BUILT 2026-12-04, not merged (D1350)
+
+Jeff, Dec 4: "Can labor live in estimating rules for the selected disciplines?" then "Yes, include all." Configure labor's rates were the cost of the catalog's Labor parts; they are now an **Install labor** group in Estimating Rules. See D1350.
+
+- 22 rates: Installer / Overtime / Supervisor for Rigging, Lighting, Audio / Video, Video and Other, plus project management, in-house shop, drafting, mileage, hotel, per diem and lift rental.
+- Each rate started at the catalog Labor part's cost on first load (one-time copy), so no estimate changed price. The catalog Labor parts stay in the catalog and are no longer read by Configure labor.
+- The rate chip in Configure labor names Estimating Rules › Install labor as its source. Editing is admin-only, like the rest of Estimating Rules.
+- A saved labor line keeps its price until Configure labor is reopened on it (unchanged).
+
+**Gates:** tsc 0 errors; eslint 0 errors on the changed files; test:specs exit 0 (10,651 PASS, 0 FAIL, including 47 install-labor checks); next build passes. test:smoke ALL PASSED (/estimator and /estimating-rules 200). Not checked in a browser.
+
+**Remaining (Jeff):**
+- After the deploy, open Estimating Rules → Install labor and confirm the 22 rates match what Catalog → Labor showed. A rate that differs from the built-in default shows as modified; that is expected.
+- Video has three rates but is not a scope in Configure labor. Say whether to remove them or add the scope.
+- A Labor part added from the catalog picker as a plain line still prices from the catalog. Say whether to hide those parts from the picker.
+- No change history: the Estimating Rules CSV export is the only snapshot.
