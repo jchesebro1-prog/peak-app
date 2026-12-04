@@ -1544,12 +1544,14 @@ export async function setQuotePipelineAction(id: string, pipelineId: string): Pr
  * `limit` hits plus the pre-cap total so the UI can say "refine to narrow".
  * `perLengthOnly` (#321 polish) keeps only per-foot parts, applied BEFORE the cap so
  * a broad query still finds them and `total` counts per-foot matches.
+ * `excludeLabor` (#381) leaves out Labor-category parts the same way — see `searchEstimatorCatalog`.
  */
 export async function searchCatalog(
   query: string,
   category = "",
   limit = 40,
-  perLengthOnly = false
+  perLengthOnly = false,
+  excludeLabor = false
 ): Promise<CatalogSearch> {
   await requireUser();
   const q = (query || "").trim().toLowerCase();
@@ -1557,7 +1559,7 @@ export async function searchCatalog(
   if (!q && !cat) return { hits: [], total: 0 };
 
   const parts = await catalogList();
-  const scored = rankCatalogParts(parts, q, { category: cat, perLengthOnly });
+  const scored = rankCatalogParts(parts, q, { category: cat, perLengthOnly, excludeLabor: excludeLabor === true });
 
   const hits = scored.slice(0, Math.max(1, limit)).map(({ p }) => ({
     sku: p.sku,
@@ -1574,6 +1576,16 @@ export async function searchCatalog(
     rack: rackFactsOrUndefined(p),
   }));
   return { hits, total: scored.length };
+}
+
+/**
+ * #381: the search behind "+ Add part from catalog" on an estimate (and the System categories typical-item
+ * picker, whose items become estimate lines). Labor-category parts are internal rates — Configure labor prices
+ * from Estimating Rules → Install labor — so they are never offered here. Saved lines are not touched: nothing
+ * resolves an existing line through this search. The Catalog screens and the Assembly Builder still list them.
+ */
+export async function searchEstimatorCatalog(query: string, limit = 40): Promise<CatalogSearch> {
+  return searchCatalog(query, "", limit, false, true);
 }
 
 export type ResolvedCatalogSku = {

@@ -1,5 +1,5 @@
 import { inArray, sql } from "drizzle-orm";
-import { getDb, inTransaction } from "@/db";
+import { getDb, inTransaction, withTransaction } from "@/db";
 import { getBlob, setBlob, updateBlob } from "@/db/doc-store";
 import { blobs } from "@/db/doc-tables";
 import { PRICING_BASIS } from "@/lib/markup";
@@ -18,6 +18,8 @@ import {
   installLaborSeedPatch,
   installLaborSeeded,
 } from "@/lib/install-labor-rates";
+import { PRICING_RULE_STAMPS_BLOB, changedRateIds, ruleActor, ruleStampsFrom, stampFor, type RuleActor, type RuleStamp } from "@/lib/pricing-rule-stamps";
+import { csvCell as guardedCsvCell } from "@/lib/csv";
 
 /**
  * PricingRules — server port of app/pricing.js: the single master registry of
@@ -522,24 +524,71 @@ export async function defaultOf(item: PricingEntry | string): Promise<number | n
   return it.def;
 }
 
-/** Reset one rate (Estimating Rules' per-row ↺) to its registry def. */
-export async function resetValue(item: PricingEntry | string): Promise<void> {
+/* ---------- #381: "last changed by / when" stamps (display-only; their own blob, never a rates blob) ---------- */
+
+function allRates(): RateEntry[] {
+  const out: RateEntry[] = [];
+  for (const g of GROUPS) for (const it of g.items) if (it.kind === "rate") out.push(it);
+  return out;
+}
+
+/** Every registered rate's stamp (rate id → who last changed it, and when). Rates never changed through
+ *  Estimating Rules have none. */
+export async function getRuleStamps(): Promise<Record<string, RuleStamp>> {
+  const blob = await getBlob<Record<string, unknown>>(PRICING_RULE_STAMPS_BLOB, {});
+  return ruleStampsFrom(blob, allRates().map((it) => it.id));
+}
+
+/**
+ * Run a rate write for `actor` and stamp the rates in `rates` whose EFFECTIVE value it changed — one transaction,
+ * so a stamp can't be stored without its change (or the change without its stamp), and a write that throws stamps
+ * nothing. A no-op (same value, an out-of-range value clamped back to the current one) changes nothing and is not
+ * stamped. Without a usable actor the write runs exactly as before #381 and nothing is stamped.
+ */
+async function stamped(actor: RuleActor | null | undefined, rates: RateEntry[], write: () => Promise<void>): Promise<void> {
+  const who = ruleActor(actor);
+  if (!who || !rates.length) return write();
+  await ensureMarkupSettings();
+  await withTransaction(async () => {
+    const read = async () => {
+      const m: Record<string, number | null> = {};
+      for (const it of rates) m[it.id] = await value(it);
+      return m;
+    };
+    const before = await read();
+    await write();
+    const ids = changedRateIds(before, await read());
+    if (!ids.length) return;
+    const stamp = stampFor(who, Date.now());
+    await setBlob(PRICING_RULE_STAMPS_BLOB, Object.fromEntries(ids.map((id) => [id, stamp])));
+  });
+}
+
+/** Reset one rate (Estimating Rules' per-row ↺) to its registry def. `actor` (#381) stamps it when the value moves. */
+export async function resetValue(item: PricingEntry | string, actor?: RuleActor | null): Promise<void> {
   await ensureMarkupSettings();
   const it = typeof item === "string" ? BY_ID[item] : item;
   if (!it || it.kind !== "rate") return;
-  await setValue(it, it.def);
+  await setValue(it, it.def, actor);
 }
 
+/** Set one rate (clamped to its range). `actor` (#381): the signed-in admin — stamps the rate when its value
+ *  actually changes; omit it (tests, scripts) and no stamp is written. */
 export async function setValue(
   item: PricingEntry | string,
-  val: number | string
+  val: number | string,
+  actor?: RuleActor | null
 ): Promise<void> {
   await ensureMarkupSettings();
   const it = typeof item === "string" ? BY_ID[item] : item;
   if (!it || it.kind !== "rate") return;
-  let v = typeof val === "number" ? val : parseFloat(val);
+  const v = typeof val === "number" ? val : parseFloat(val);
   if (isNaN(v)) return;
-  v = Math.max(it.min, Math.min(it.max, v));
+  await stamped(actor, [it], () => writeValue(it, v));
+}
+
+async function writeValue(it: RateEntry, val: number): Promise<void> {
+  const v = Math.max(it.min, Math.min(it.max, val));
   if (it.store !== "general") {
     await engineSet(it.store, { [it.key || it.id]: it.pctStored ? v / 100 : v });
     return;
@@ -555,8 +604,14 @@ export async function isDefault(item: PricingEntry | string): Promise<boolean> {
   return v == null || def == null || Math.abs(v - def) < 1e-9;
 }
 
-export async function resetAll(): Promise<void> {
+/** Reset every rate to its registry default. `actor` (#381) stamps exactly the rates whose value moved; earlier
+ *  stamps of rates that were already at their default are kept (a reset never erases history). */
+export async function resetAll(actor?: RuleActor | null): Promise<void> {
   await ensureMarkupSettings();
+  await stamped(actor, allRates(), writeResetAll);
+}
+
+async function writeResetAll(): Promise<void> {
   // writeGeneral({}) in the prototype replaced the blob; setBlob merges, so
   // overrides are cleared by nulling every general rate key (value() treats
   // null as "no override" and falls back to def).
@@ -568,8 +623,9 @@ export async function resetAll(): Promise<void> {
   await setBlob(TRAVEL_RATES_BLOB, { ...TRAVEL_RATE_DEFAULTS });
   await setBlob(CATALOG_RATES_BLOB, { ...CATALOG_RATE_DEFAULTS });
   await setBlob(FIXTURE_RATES_BLOB, { ...FIXTURE_RATE_DEFAULTS });
-  // #380: every default, stamped — a reset goes to the registry defaults and never re-seeds from the catalog.
-  await setBlob(INSTALL_LABOR_RATES_BLOB, installLaborResetPatch());
+  // #380/#381: seed first (so a reset can never be followed by a catalog seed), then every rate that has a row goes
+  // to its registry default. A hidden rate (Video) keeps its stored value.
+  await setInstallLaborRates(installLaborResetPatch());
 }
 
 /** Read a general rate by id with fallback. */
@@ -607,16 +663,19 @@ function csvCell(s: unknown): string {
 }
 
 export async function exportCSV(): Promise<string> {
-  const lines = ["Area,Item,Type,Value,Unit,Detail"];
+  // #381: "Changed by" / "Changed at" come AFTER the existing columns, so earlier columns keep their positions.
+  const lines = ["Area,Item,Type,Value,Unit,Detail,Changed by,Changed at"];
+  const stamps = await getRuleStamps();
   for (const g of GROUPS) {
     for (const it of g.items) {
-      if (it.kind === "rate")
+      if (it.kind === "rate") {
+        const s = stamps[it.id];
         lines.push(
-          [g.label, it.label, "Rate", await value(it), it.unit, it.help]
-            .map(csvCell)
-            .join(",")
+          [g.label, it.label, "Rate", await value(it), it.unit, it.help].map(csvCell).join(",") +
+            // The name is typed by a person: the shared cell guards it against spreadsheet formula injection.
+            "," + guardedCsvCell(s ? s.byName : "") + "," + (s ? new Date(s.at).toISOString() : "")
         );
-      else
+      } else
         lines.push(
           [g.label, it.label, "Formula", "", "", it.expr].map(csvCell).join(",")
         );
@@ -630,10 +689,13 @@ export async function exportJSON(): Promise<string> {
     exportedAt: string;
     version: number;
     rates: Record<string, number | null>;
-  } = { exportedAt: new Date().toISOString(), version: 1, rates: {} };
+    /** #381: rate id → who last changed it and when (only rates changed through Estimating Rules). */
+    changes: Record<string, { by: string; byName: string; at: number; atIso: string }>;
+  } = { exportedAt: new Date().toISOString(), version: 1, rates: {}, changes: {} };
   for (const g of GROUPS)
     for (const it of g.items)
       if (it.kind === "rate") out.rates[it.id] = await value(it);
+  for (const [id, s] of Object.entries(await getRuleStamps())) out.changes[id] = { ...s, atIso: new Date(s.at).toISOString() };
   return JSON.stringify(out, null, 2);
 }
 

@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { requirePerm } from "@/lib/session";
 import { saveSystemCategories } from "@/lib/stores/system-categories";
 import type { SystemCategory } from "@/lib/system-categories";
-import { searchCatalog } from "@/app/(app)/estimator/actions";
+import { searchEstimatorCatalog } from "@/app/(app)/estimator/actions";
 import type { EquipPartHit } from "@/app/(app)/estimating-rules/part-search-actions";
 
 /**
@@ -31,7 +31,7 @@ export async function saveSystemCategoriesAction(list: unknown): Promise<{ ok: t
 /** Server-side part search (never the whole catalog on the client). Admin page, so cost is shown. */
 export async function searchCategoryPartsAction(query: string): Promise<{ hits: EquipPartHit[]; total: number }> {
   await requirePerm("manage_users");
-  const { hits, total } = await searchCatalog(String(query ?? ""), "", 20);
+  const { hits, total } = await searchEstimatorCatalog(String(query ?? ""), 20);
   return {
     hits: hits.map((h) => ({ sku: h.sku, desc: h.desc, category: h.category, unit: h.unit, cost: h.cost, list: h.list })),
     total,

@@ -27,28 +27,28 @@ function findRate(id: string): PricingEntry | null {
 }
 
 export async function setValueAction(id: string, val: number) {
-  await requirePerm("manage_users");
+  const user = await requirePerm("manage_users");
   if (typeof val !== "number" || !Number.isFinite(val)) {
     return { ok: false as const };
   }
-  await setValue(id, val);
+  await setValue(id, val, user);
   revalidatePath("/", "layout");
   return { ok: true as const };
 }
 
 /** Reset a single rate to its default — a labor % back to following the install % (#232), any other rate to its registry def. */
 export async function resetItemAction(id: string) {
-  await requirePerm("manage_users");
+  const user = await requirePerm("manage_users");
   const it = findRate(id);
   if (!it || it.kind !== "rate") return { ok: false as const };
-  await resetValue(it);
+  await resetValue(it, user);
   revalidatePath("/", "layout");
   return { ok: true as const };
 }
 
 export async function resetAllAction() {
-  await requirePerm("manage_users");
-  await resetAll();
+  const user = await requirePerm("manage_users");
+  await resetAll(user);
   revalidatePath("/", "layout");
   return { ok: true as const };
 }

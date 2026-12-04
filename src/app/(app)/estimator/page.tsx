@@ -26,6 +26,7 @@ import { listLinesetTypes, listPipeTypes } from "@/lib/stores/rigging-types";
 import { linesetTypeSkus, pipeTypeSkus } from "@/lib/rigging-config/types";
 import { getSystemCategories } from "@/lib/stores/system-categories";
 import type { CategoryOption } from "@/lib/system-categories";
+import { isInternalCategory } from "@/lib/catalog-internal";
 import { listIntros } from "@/lib/stores/narrative-intros";
 import { seriesSkus } from "@/lib/track-series";
 import { blobEnabled } from "@/lib/blob";
@@ -278,7 +279,9 @@ async function loadSystemCategoryOptionsUnsafe(): Promise<CategoryOption[]> {
     id: c.id,
     name: c.name,
     ...(c.discipline ? { discipline: c.discipline } : {}),
-    items: c.items.map((i) => {
+    // #381: a typical item whose live part is in the Labor category is not offered (it would add a labor RATE as
+    // a plain parts line). The stored category keeps it; it just isn't an option on an estimate.
+    items: c.items.filter((i) => !isInternalCategory(found.get(i.sku)?.category)).map((i) => {
       const p = found.get(i.sku);
       return {
         sku: i.sku,

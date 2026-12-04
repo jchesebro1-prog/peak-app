@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { requireUser } from "@/lib/session";
 import { can } from "@/lib/team";
-import { GROUPS, defaultOf, value } from "@/lib/stores/pricing";
+import { GROUPS, defaultOf, getRuleStamps, value } from "@/lib/stores/pricing";
+import { stampDateTime, stampLine } from "@/lib/pricing-rule-stamps";
 import { RulesActions, RulesEditor, type GroupVM, type ItemVM } from "./controls";
 
 export const metadata = { title: "Estimating Rules — Quartzite-6" };
@@ -28,6 +29,8 @@ export default async function EstimatingRulesPage() {
   const user = await requireUser();
   const isAdmin = can("manage_users", user.roles);
 
+  // #381: who last changed each rate (display-only; formatted here so server and browser agree on the time zone).
+  const stamps = isAdmin ? await getRuleStamps() : {};
   const groups: GroupVM[] = isAdmin
     ? await Promise.all(
         GROUPS.map(async (g) => ({
@@ -55,6 +58,7 @@ export default async function EstimatingRulesPage() {
                 step: it.step,
                 help: it.help,
                 ref: it.ref,
+                ...(stamps[it.id] ? { changed: { line: stampLine(stamps[it.id]), title: `Last changed by ${stamps[it.id].byName} · ${stampDateTime(stamps[it.id].at)}` } } : {}),
               };
             })
           ),

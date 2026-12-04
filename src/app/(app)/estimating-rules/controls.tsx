@@ -30,6 +30,8 @@ export type RateVM = {
   step: number;
   help: string;
   ref: boolean;
+  /** #381: who last changed this rate in Estimating Rules, formatted on the server (America/Chicago). Absent = never. */
+  changed?: { line: string; title: string };
 };
 
 export type FormulaVM = {
@@ -215,6 +217,15 @@ function RateRow({ it }: { it: RateVM }) {
             }}
           >
             {it.help}
+          </div>
+        )}
+        {it.changed && (
+          <div
+            className="er-rate-changed"
+            title={it.changed.title}
+            style={{ fontSize: 11, color: "#9aa0ab", marginTop: 3, lineHeight: 1.5, overflowWrap: "anywhere" }}
+          >
+            {it.changed.line}
           </div>
         )}
       </div>

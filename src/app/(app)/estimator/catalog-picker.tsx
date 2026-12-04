@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, useTransition } from "react";
 import type { CSSProperties } from "react";
-import { searchCatalog } from "./actions";
+import { searchEstimatorCatalog } from "./actions";
 import type { CatalogHit } from "./types";
 import type { SuggestPart } from "./estimator-data";
 import { fmt, markupColor, parseAddQty } from "./pricing";
@@ -10,7 +10,7 @@ import { staffPartLabel } from "@/lib/catalog-rename/sku";
 
 /**
  * Estimator "Add part from catalog" picker — searches the real catalog (10k+
- * parts) via the searchCatalog server action, debounced. Team-only tool, so
+ * parts) via the searchEstimatorCatalog server action (no Labor-category parts, #381), debounced. Team-only tool, so
  * cost + markup are shown. #160: each row has its own qty box; adding keeps
  * the panel open, clears + refocuses the search and flashes "✓ Added" — the
  * panel closes only via its toggle or ×.
@@ -77,7 +77,7 @@ export default function CatalogPicker({
     const my = ++seq.current;
     const t = setTimeout(() => {
       start(async () => {
-        const res = await searchCatalog(query);
+        const res = await searchEstimatorCatalog(query);
         if (my === seq.current) {
           setHits(res.hits);
           setTotal(res.total);

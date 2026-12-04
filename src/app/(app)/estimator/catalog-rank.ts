@@ -1,6 +1,7 @@
 import { isPerLengthUnit } from "@/lib/quote-line-ids";
 import { isFabricPart } from "@/lib/fabric-part";
 import { partSearchHaystack, type SearchPartLike } from "@/lib/catalog-rename/sku";
+import { isInternalCategory } from "@/lib/catalog-internal";
 
 /** The catalog fields the Estimator ranking reads (a CatalogPart satisfies this). */
 export type RankablePart = SearchPartLike & { category?: string; unit?: string };
@@ -12,7 +13,7 @@ export type RankablePart = SearchPartLike & { category?: string; unit?: string }
 export function rankCatalogParts<P extends RankablePart>(
   parts: P[],
   query: string,
-  opts: { category?: string; perLengthOnly?: boolean } = {}
+  opts: { category?: string; perLengthOnly?: boolean; /** #381: leave out Labor-category parts (internal rates, not products). */ excludeLabor?: boolean } = {}
 ): Array<{ p: P; score: number }> {
   const q = (query || "").trim().toLowerCase();
   const cat = (opts.category || "").trim();
@@ -22,6 +23,8 @@ export function rankCatalogParts<P extends RankablePart>(
       // Theatrical/Soft Goods sold per sq ft); any other category is exact.
       .filter((p) => (!cat ? true : cat === "Fabric" ? isFabricPart(p) : (p.category || "") === cat))
       .filter((p) => !opts.perLengthOnly || isPerLengthUnit(p.unit || ""))
+      // #381: applied before ranking and the cap, so `total` never counts a hidden Labor part.
+      .filter((p) => !opts.excludeLabor || !isInternalCategory(p.category))
       .map((p) => {
         const sku = (p.sku || "").toLowerCase();
         const desc = (p.desc || "").toLowerCase();

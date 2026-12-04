@@ -1,3 +1,4 @@
+import { isInternalCategory } from "@/lib/catalog-internal";
 import type { SpecItem, SpecSection } from "@/app/(app)/estimator/types";
 import { reconcileEstimatorValue, round2, validSellOverride } from "@/app/(app)/estimator/pricing";
 import type { BonusRates } from "@/lib/estimate-bonus/flags";
@@ -83,8 +84,9 @@ export function repriceSkus(sections: SpecSection[]): string[] {
   return [...out];
 }
 
+/** The one Labor-category rule (`isInternalCategory`, shared with the Estimator's catalog picker — #381). */
 function isLaborPart(p: RepriceCatalogPart): boolean {
-  return typeof p.category === "string" && p.category.trim().toLowerCase() === "labor";
+  return isInternalCategory(p.category);
 }
 
 /**

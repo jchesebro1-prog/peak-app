@@ -47,9 +47,17 @@ const ROLE_ROWS: ReadonlyArray<[suffix: string, role: string, help: string]> = [
   ["SUP", "Supervisor", "one person's straight-time hours on each mobilization"],
 ];
 
+/**
+ * #381: disciplines that keep their rates (defaults, stored blob, `getInstallLaborRates`) but have NO Estimating
+ * Rules row. Video is not a scope in Configure labor; only an older labor draft saved under it reads VID-*, and it
+ * must keep pricing exactly as before.
+ */
+export const INSTALL_LABOR_HIDDEN_DISCIPLINES: readonly string[] = ["VID"];
+
 function disciplineRows(): InstallLaborRateRow[] {
   const rows: InstallLaborRateRow[] = [];
   for (const disc of Object.keys(INSTALL_LABOR_DISC_LABEL)) {
+    if (INSTALL_LABOR_HIDDEN_DISCIPLINES.includes(disc)) continue;
     for (const [suffix, role, help] of ROLE_ROWS) {
       rows.push({
         sku: `${disc}-${suffix}`,
@@ -58,14 +66,14 @@ function disciplineRows(): InstallLaborRateRow[] {
         min: 0,
         max: 500,
         step: 1,
-        help: help + (disc === "VID" ? " · Video is not a scope in Configure labor today; only an older labor draft saved under it reads this" : ""),
+        help,
       });
     }
   }
   return rows;
 }
 
-/** Every install labor rate, in display order: the five disciplines, then shop, travel and equipment. */
+/** Every install labor rate SHOWN in Estimating Rules, in display order: the disciplines (not the hidden ones), then shop, travel and equipment. */
 export const INSTALL_LABOR_RATE_ROWS: readonly InstallLaborRateRow[] = [
   ...disciplineRows(),
   { sku: "SHP-PM", label: "Shop — project management", unit: "$/hr", min: 0, max: 500, step: 1, help: "PM hours (default: a % of the straight-time crew hours, by scope)" },
@@ -113,9 +121,12 @@ export function installLaborSeedPatch(current: Record<string, unknown>, catalogC
   return patch;
 }
 
-/** What Reset every rate writes: every default, stamped — a reset never re-seeds from the catalog afterwards. */
-export function installLaborResetPatch(): Record<string, unknown> {
-  return { ...INSTALL_LABOR_RATE_DEFAULTS, [INSTALL_LABOR_SEED_STAMP]: true };
+/** What Reset every rate writes: the default of every rate that HAS a row (#381: a hidden rate — Video — keeps its
+ *  stored value; nobody could see or restore it). The store seeds first, so a reset never re-seeds afterwards. */
+export function installLaborResetPatch(): Record<string, number> {
+  const patch: Record<string, number> = {};
+  for (const r of INSTALL_LABOR_RATE_ROWS) patch[r.sku] = INSTALL_LABOR_RATE_DEFAULTS[r.sku];
+  return patch;
 }
 
 /** Estimating Rules registry id of a rate SKU. */

@@ -12313,7 +12313,7 @@ import { originFrom } from "@/lib/quote-pdf/origin";
   const ids = new Set(wl231Groups.flatMap((g) => g.items.map((it) => it.id)));
   const er = rd("src/app/(app)/estimating-rules/page.tsx");
   const ea = rd("src/app/(app)/estimating-rules/actions.ts");
-  ok(/def:\s*\(await defaultOf\(it\)\) \?\? it\.def/.test(er) && ea.includes("await resetValue(it)") && !ea.includes("setValue(it, it.def)"),
+  ok(/def:\s*\(await defaultOf\(it\)\) \?\? it\.def/.test(er) && ea.includes("await resetValue(it, user)") && !ea.includes("setValue(it, it.def)"),
     "#232: Estimating Rules shows each row's EFFECTIVE default and per-row Reset goes through resetValue");
 }
 
@@ -35482,7 +35482,7 @@ const L0 = () => p6c.sanitizeSystemCategories([{ id: "cat-q", name: "Q", items: 
   ok(J(L) === mut, "#P6 ops: no operation mutates its input");
 
   const act = readFileSync(join(process.cwd(), "src/app/(app)/estimating-rules/system-categories/actions.ts"), "utf8");
-  ok((act.match(/await requirePerm\("manage_users"\)/g) || []).length === 2 && act.includes("saveSystemCategories(list)") && !act.includes("resolveCategoryPartsAction") && !act.includes("getManyBySku") && act.includes("searchCatalog(String(query ?? \"\"), \"\", 20)") &&
+  ok((act.match(/await requirePerm\("manage_users"\)/g) || []).length === 2 && act.includes("saveSystemCategories(list)") && !act.includes("resolveCategoryPartsAction") && !act.includes("getManyBySku") && act.includes("searchEstimatorCatalog(String(query ?? \"\"), 20)") &&
      act.includes('revalidatePath("/estimating-rules/system-categories")'),
     "#P6 rules: both actions (save, search) require manage_users; save sanitizes through the store and revalidates; the unused resolve action is gone");
 }
@@ -36883,7 +36883,7 @@ async function riserPolish3Checks(): Promise<void> {
   const est = srcOf("src/app/(app)/estimator/actions.ts");
   const sc = est.slice(est.indexOf("export async function searchCatalog("), est.indexOf("export type ResolvedCatalogSku"));
   const rank = srcOf("src/app/(app)/estimator/catalog-rank.ts");
-  ok(/limit = 40,\s*perLengthOnly = false/.test(sc) && rank.includes(".filter((p) => !opts.perLengthOnly || isPerLengthUnit(p.unit || \"\"))") && sc.includes("rankCatalogParts(parts, q, { category: cat, perLengthOnly })") && sc.indexOf("rankCatalogParts(") < sc.indexOf(".slice(0, Math.max(1, limit))") && sc.includes("total: scored.length"),
+  ok(/limit = 40,\s*perLengthOnly = false/.test(sc) && rank.includes(".filter((p) => !opts.perLengthOnly || isPerLengthUnit(p.unit || \"\"))") && sc.includes("rankCatalogParts(parts, q, { category: cat, perLengthOnly, excludeLabor: excludeLabor === true })") && sc.indexOf("rankCatalogParts(") < sc.indexOf(".slice(0, Math.max(1, limit))") && sc.includes("total: scored.length"),
     "#321 polish conduit search: searchCatalog takes perLengthOnly and applies it before scoring, the cap and the total");
   const { getSettingsPatch, setSettings } = await import("@/lib/settings");
   const { registerFixture: reg } = await import("./test-fixtures");
