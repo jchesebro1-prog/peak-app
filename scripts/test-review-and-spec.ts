@@ -6105,6 +6105,7 @@ import { bidChecks, bidDbChecks, bidFollowupChecks, bidFollowupDbChecks, bidRepo
 import { lineMoveChecks } from "./test-estimate-line-move";
 import { liveSaveDbChecks, liveSavePureChecks } from "./test-estimate-live-save";
 import { curvedTrackChecks } from "./test-curved-track";
+import { installLaborPureChecks } from "./test-install-labor";
 import { riggingConfigChecks, riggingDbChecks } from "./test-rigging-config";
 import { boxSaleDbChecks, boxSalePureChecks } from "./test-box-sale";
 import { markupPureChecks, markupDbChecks, markupParityChecks } from "./test-markup";
@@ -41437,6 +41438,7 @@ seeded()
   .then(runSuite("liveSavePureChecks", () => liveSavePureChecks(ok)))
   .then(runSuite("liveSaveDbChecks", () => liveSaveDbChecks(ok)))
   .then(runSuite("curvedTrackChecks", () => curvedTrackChecks(ok)))
+  .then(runSuite("installLaborPureChecks", () => installLaborPureChecks(ok)))
   .then(runSuite("riggingConfigChecks", () => riggingConfigChecks(ok)))
   .then(runSuite("riggingDbChecks", () => riggingDbChecks(ok)))
   .then(runSuite("boxSalePureChecks", () => boxSalePureChecks(ok)))

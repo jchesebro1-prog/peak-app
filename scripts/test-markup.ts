@@ -170,7 +170,7 @@ export async function markupPureChecks(ok: Ok) {
       ok(stale.length === 0, `markup comments: no comment in src/ describes current pricing as margin-on-price${stale.length ? " — " + stale.join(", ") : ""}`);
     }
     const pkg = JSON.parse(rd("package.json")) as { scripts: Record<string, string> };
-    ok(/tsx scripts\/test-review-and-spec\.ts && npm run test:markup-settings$/.test(pkg.scripts["test:specs"]), "markup gate: test:specs runs test:markup-settings after the main harness (a main-harness failure still fails it)");
+    ok(/tsx scripts\/test-review-and-spec\.ts && npm run test:markup-settings(?: && npm run test:install-labor)?$/.test(pkg.scripts["test:specs"]), "markup gate: test:specs runs test:markup-settings after the main harness (a main-harness failure still fails it)");
   }
   // Final review item 4 — the dashboard stays finite for a stored markup of −1 (sell 0, cost > 0) or junk.
   {

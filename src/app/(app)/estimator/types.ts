@@ -485,7 +485,7 @@ export type MobDraft = {
    */
   milesAuto?: boolean;
   lift: boolean;
-  /** Per-rental lift cost override. Blank uses the live catalog rate. */
+  /** Per-rental lift cost override. Blank uses the live Estimating Rules rate (Install labor → Lift rental). */
   liftRate?: string;
   comments: string;
   internalNote: string;
@@ -671,7 +671,7 @@ export type EstimatorProps = {
   linesetTypes: LinesetType[];
   /** #373: the live catalog part behind every SKU those types map directly. */
   riggingParts: Record<string, TrackPart>;
-  /** Live labor/travel rates from catalog category 'Labor' (sku → cost). */
+  /** Live labor/travel rates from Estimating Rules → Install labor (#380; rate SKU → rate). */
   laborRates: Record<string, number>;
   /** Live fixture add-on rates (Estimating Rules → fixture group). */
   fixtureRates: FixtureRates;

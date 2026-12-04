@@ -5,7 +5,7 @@ import { requireUser } from "@/lib/session";
 import { can } from "@/lib/team";
 import { get as getQuote, type Quote, type QuoteReview } from "@/lib/stores/quotes";
 import { quoteBuilderHref, estimatorShouldRedirect } from "@/lib/quote-links";
-import { byCategory, fabricParts, getManyBySku, list as catalogList } from "@/lib/stores/catalog";
+import { fabricParts, getManyBySku, list as catalogList } from "@/lib/stores/catalog";
 import { allAssembliesFrom } from "@/lib/fixture-assemblies";
 import { listFixtures } from "@/lib/stores/fixtures";
 import { fabricAreaRateOf } from "@/lib/design/curtain-pricing";
@@ -19,7 +19,7 @@ import {
 import { activeUsers } from "@/lib/users";
 import { getSettings, type Office } from "@/lib/settings";
 import { loadPipelines } from "@/lib/pipelines-server";
-import { getFixtureRates, loadBonusRates, loadCurtainSewingPct } from "@/lib/stores/pricing";
+import { getFixtureRates, getInstallLaborRates, loadBonusRates, loadCurtainSewingPct } from "@/lib/stores/pricing";
 import { loadFreightRule } from "@/lib/freight-rule-load";
 import { listTrackSeries } from "@/lib/stores/track-series";
 import { listLinesetTypes, listPipeTypes } from "@/lib/stores/rigging-types";
@@ -312,10 +312,10 @@ export default async function EstimatorPage({
   // server-side backstop behind every link fix.
   if (q && estimatorShouldRedirect(q)) redirect(quoteBuilderHref(q));
   const settingsLoad = getSettings();
-  const [fabricRows, laborRows, customerDocs, settings, fixtureRates, roster, catalogRows, pipelines, fixtures, curtainSewingPct, freightRule, trackSeries, pipeTypes, linesetTypes, narrativeIntros, estimateOutputDefaults, systemCategories] =
+  const [fabricRows, laborRates, customerDocs, settings, fixtureRates, roster, catalogRows, pipelines, fixtures, curtainSewingPct, freightRule, trackSeries, pipeTypes, linesetTypes, narrativeIntros, estimateOutputDefaults, systemCategories] =
     await Promise.all([
       fabricParts(),
-      byCategory("Labor"),
+      getInstallLaborRates(),
       allCustomers(),
       settingsLoad,
       getFixtureRates(),
@@ -372,11 +372,6 @@ export default async function EstimatorPage({
     if (!riggingSkus.has(p.sku)) continue;
     riggingParts[p.sku] = { sku: p.sku, desc: p.desc || "", cost: Number(p.cost) || 0, list: Number(p.list) || 0, unit: p.unit || "ea", mfr: p.mfr || "" };
   }
-
-  const laborRates: Record<string, number> = {};
-  laborRows.forEach((p) => {
-    laborRates[p.sku] = p.cost;
-  });
 
   const customers: CustomerLite[] = customerDocs.map((c: CustomerDoc) => ({
     id: c.id,

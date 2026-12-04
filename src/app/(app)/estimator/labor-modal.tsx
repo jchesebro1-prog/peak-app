@@ -8,8 +8,8 @@ import type { LaborDraft, MobDraft, TravelLite } from "./types";
 import { ACCENT_INK, ACCENT_SOFT, addBtnStyle, ConfigModal, LBL, LBL5, segBtn, Stat } from "./est-ui";
 
 /**
- * Labor configurator — discipline scope (rate set from catalog category
- * 'Labor'), one line per mobilization (crew/days/OT, local vs travel with
+ * Labor configurator — discipline scope (rate set from Estimating Rules →
+ * Install labor, #380), one line per mobilization (crew/days/OT, local vs travel with
  * mileage/lodging/per-diem, supervisor, lift), shop & engineering hours with
  * auto PM/drafting defaults, misc allowance and markup. addLabor
  * (estimator-client.tsx) adds each mobilization's mileage / hotel / per diem
@@ -77,21 +77,21 @@ const CHIP_WARN: CSSProperties = {
 
 /**
  * Resolved $/hr for one rate sku, with its provenance made visible, a live
- * catalog row shows the number alone; a hardcoded LABOR_RATES_FALLBACK value
- * gets a "default" chip (item 54: a missing/renamed catalog row must not look
+ * Estimating Rules rate (#380) shows the number alone; a built-in LABOR_RATES_FALLBACK
+ * value gets a "default" chip (item 54: a rate the server didn't send must not look
  * like a real rate).
  */
 function RateChip({ sku, label, rate }: { sku: string; label: string; rate: RateFn }) {
-  const src: RateSource = rate.source ? rate.source(sku) : "catalog";
+  const src: RateSource = rate.source ? rate.source(sku) : "rules";
   return (
     <span
       style={{ display: "inline-flex", alignItems: "center", gap: 5, whiteSpace: "nowrap" }}
       title={
         sku +
-        (src === "catalog"
-          ? " · live catalog rate (Catalog › Labor)"
+        (src === "rules"
+          ? " · live rate (Estimating Rules › Install labor)"
           : src === "fallback"
-            ? " · built-in default, no catalog row with this SKU"
+            ? " · built-in default, no Estimating Rules rate for this SKU"
             : " · no rate found, priced at $0")
       }
     >
@@ -106,7 +106,7 @@ function RateChip({ sku, label, rate }: { sku: string; label: string; rate: Rate
       >
         {perHr(rate(sku))}
       </span>
-      {src !== "catalog" && (
+      {src !== "rules" && (
         <span style={CHIP_WARN}>{src === "none" ? "no rate" : "default"}</span>
       )}
     </span>
@@ -278,7 +278,7 @@ export default function LaborModal({
         <label style={LBL}>
           Scope{" "}
           <span style={{ color: "#c4c9d2", textTransform: "none", letterSpacing: 0, fontWeight: 500 }}>
-            · picks the rate set from the catalog
+            · picks the rate set from Estimating Rules
           </span>
         </label>
         <div style={{ display: "flex", gap: 7, flexWrap: "wrap" }}>
@@ -294,7 +294,7 @@ export default function LaborModal({
           ))}
         </div>
         {/* resolved $/hr for the selected scope, shows whether each rate is a
-            live catalog row or the built-in default (item 54) */}
+            live Estimating Rules rate or the built-in default (item 54, #380) */}
         <div
           style={{
             display: "flex",

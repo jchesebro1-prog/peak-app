@@ -1,4 +1,5 @@
 import { FIXTURE_RATE_DEFAULTS, type FixtureRates } from "@/lib/fixture-rates";
+import { INSTALL_LABOR_DISC_LABEL, INSTALL_LABOR_RATE_DEFAULTS } from "@/lib/install-labor-rates";
 import type { FixtureDraft, SpecSection } from "./types";
 
 /**
@@ -166,28 +167,13 @@ export const FIX_PRESETS: FixturePreset[] = [
 ];
 
 /**
- * Labor/travel rate fallback — mirrors catalog-data.js so the configurator
- * works even if the catalog rows are missing. Live rates (catalog category
- * 'Labor', sku → cost) win.
+ * Labor/travel rate fallback (#380): the built-in default per rate SKU. Live rates come from Estimating Rules →
+ * Install labor (blob `install_labor_rates`, sku → rate) and win; this is underneath for a SKU the server sent no
+ * value for. The map itself lives in the pure `@/lib/install-labor-rates`, shared with the pricing registry.
  */
-export const LABOR_RATES_FALLBACK: Record<string, number> = {
-  "RIG-LBR": 50, "RIG-OT": 75, "RIG-SUP": 75,
-  "LIG-LBR": 45, "LIG-OT": 60, "LIG-SUP": 75,
-  "AUD-LBR": 48, "AUD-OT": 70, "AUD-SUP": 72,
-  "VID-LBR": 48, "VID-OT": 70, "VID-SUP": 72,
-  "OTH-LBR": 50, "OTH-OT": 75, "OTH-SUP": 75,
-  "SHP-PM": 90, "SHP-IN": 40, "DRF-SUB": 50,
-  "TVL-MIL": 1, "TVL-HTL": 140, "TVL-FOD": 70,
-  "EQP-LIFT": 750,
-};
+export const LABOR_RATES_FALLBACK: Record<string, number> = INSTALL_LABOR_RATE_DEFAULTS;
 
-export const DISC_LABEL: Record<string, string> = {
-  RIG: "Rigging",
-  LIG: "Lighting",
-  AUD: "Audio / Video",
-  VID: "Video",
-  OTH: "Other",
-};
+export const DISC_LABEL: Record<string, string> = INSTALL_LABOR_DISC_LABEL;
 
 /** PM & drafting hours default to a % of total regular labor hours, per scope. */
 export const LABOR_PCT: Record<string, number> = {

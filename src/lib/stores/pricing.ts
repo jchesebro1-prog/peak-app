@@ -8,6 +8,16 @@ import { FIXTURE_RATE_DEFAULTS, type FixtureRates } from "@/lib/fixture-rates";
 import { DEFAULT_SEWING_PCT, SEWING_PCT_ID, SEWING_PCT_MAX, sewingPctFrom } from "@/lib/design/curtain-pricing";
 import { BONUS_ESTIMATOR_PCT, BONUS_ESTIMATOR_RATE_ID, BONUS_PACKAGE_PCT, BONUS_PACKAGE_RATE_ID, BONUS_RATE_MAX_PCT, bonusRatesFrom, type BonusRates } from "@/lib/estimate-bonus/flags";
 import { DEFAULT_FREIGHT_RULE, FREIGHT_RATE_IDS } from "@/lib/freight-rule";
+import {
+  INSTALL_LABOR_RATE_DEFAULTS,
+  INSTALL_LABOR_RATE_ROWS,
+  INSTALL_LABOR_RATES_BLOB,
+  installLaborRateId,
+  installLaborRatesFrom,
+  installLaborResetPatch,
+  installLaborSeedPatch,
+  installLaborSeeded,
+} from "@/lib/install-labor-rates";
 
 /**
  * PricingRules — server port of app/pricing.js: the single master registry of
@@ -22,7 +32,8 @@ import { DEFAULT_FREIGHT_RULE, FREIGHT_RATE_IDS } from "@/lib/freight-rule";
  * Storage (blobs replace the prototype's localStorage keys):
  *   • Travel/mileage fallback rates proxy to blob `travel_rates`, catalog
  *     markup to blob `catalog_rates`, and Estimator fixture add-on rates to
- *     blob `fixture_rates` — editing any of these here is LIVE: the screens
+ *     blob `fixture_rates`, and the Estimator's install labor rates (#380) to
+ *     blob `install_labor_rates` — editing any of these here is LIVE: the screens
  *     read the same blobs. (The `flametest_rates`, `repair_rates` and
  *     `inspection_rates` blobs of the removed service engines stay stored;
  *     nothing reads, converts or resets them.)
@@ -172,13 +183,68 @@ export async function setFixtureRates(
   await setBlob(FIXTURE_RATES_BLOB, patch);
 }
 
+/* ---------- #380: install labor rates (Configure labor) ---------- */
+
+/** The catalog's Labor rows as the Estimator read them before #380: sku → cost (the later row wins). */
+async function catalogLaborCosts(): Promise<Record<string, unknown>> {
+  // Imported on demand: only the one-time seed ever needs the catalog store.
+  const { byCategory } = await import("@/lib/stores/catalog");
+  const costs: Record<string, unknown> = {};
+  for (const p of await byCategory("Labor")) costs[p.sku] = p.cost;
+  return costs;
+}
+
+/**
+ * The stored `install_labor_rates` blob, seeded ONCE from the catalog's Labor part costs (so no estimate moved
+ * price when the rates left the catalog). The stamp is checked on the read every caller makes anyway — no
+ * per-process memo, so a rolled-back transaction or a restored database can't leave a stale "already seeded".
+ * The seed itself runs under updateBlob's row lock and re-checks the stamp there: of two first reads at once,
+ * one writes and the other's patch is null; a value already stored is never overwritten. After the stamp the
+ * catalog is never read again. These are dollar rates — the #367 margin → markup conversion (MARGIN_KEYS) does
+ * not list this blob and must never.
+ */
+async function installLaborBlob(): Promise<Record<string, unknown>> {
+  const stored = await getBlob<Record<string, unknown>>(INSTALL_LABOR_RATES_BLOB, {});
+  if (installLaborSeeded(stored)) return stored;
+  // Inside a caller's transaction the seed joins it (and rolls back with it), so it is never shared.
+  if (inTransaction()) return seedInstallLabor();
+  // Estimating Rules reads all 22 rows at once: share the ONE in-flight seed (one catalog read) — the promise
+  // only, never its result, and it is dropped as soon as it settles.
+  if (!installLaborSeeding)
+    installLaborSeeding = seedInstallLabor().finally(() => {
+      installLaborSeeding = null;
+    });
+  return installLaborSeeding;
+}
+
+let installLaborSeeding: Promise<Record<string, unknown>> | null = null;
+async function seedInstallLabor(): Promise<Record<string, unknown>> {
+  const costs = await catalogLaborCosts();
+  return updateBlob(INSTALL_LABOR_RATES_BLOB, (cur) => installLaborSeedPatch(cur, costs));
+}
+
+/** Install labor rates by rate SKU (`RIG-LBR`, `TVL-MIL`…) — exactly the registry SKUs, never the seed stamp. */
+export async function getInstallLaborRates(): Promise<Record<string, number>> {
+  return installLaborRatesFrom(await installLaborBlob());
+}
+
+/** Patch install labor rates by SKU. Seeds first, so an edit can never be mistaken for a pre-seed value or lost to the seed. */
+export async function setInstallLaborRates(patch: Record<string, number>): Promise<void> {
+  await installLaborBlob();
+  const clean: Record<string, number> = {};
+  for (const [sku, v] of Object.entries(patch))
+    if (sku in INSTALL_LABOR_RATE_DEFAULTS && typeof v === "number" && Number.isFinite(v) && v >= 0) clean[sku] = v;
+  if (Object.keys(clean).length) await setBlob(INSTALL_LABOR_RATES_BLOB, clean);
+}
+
 /* ---------- registry entry types & builders ---------- */
 
 export type RateStore =
   | "general"
   | "travel"
   | "catalog"
-  | "fixture";
+  | "fixture"
+  | "labor";
 
 export type RateEntry = {
   kind: "rate";
@@ -351,6 +417,19 @@ export const GROUPS: PricingGroup[] = [
     ],
   },
   {
+    key: "labor", label: "Install labor", live: true,
+    sub: "Estimator → Configure labor",
+    note: "Live — Configure labor on every estimate reads these rates. A saved labor line keeps its price until Configure labor is reopened on it. The Labor parts in the Catalog are no longer used for this.",
+    items: [
+      ...INSTALL_LABOR_RATE_ROWS.map((r) =>
+        rate(installLaborRateId(r.sku), r.label, INSTALL_LABOR_RATE_DEFAULTS[r.sku], r.unit, { min: r.min, max: r.max, step: r.step, store: "labor", key: r.sku, help: r.help })
+      ),
+      formula("labor.crew", "Crew labor (per mobilization)", "straight time = people × days × min(8, hours per day)   ·   supervisor hours = days × min(8, hours per day), the rest at the installer rate   ·   overtime = people × days × hours past 8"),
+      formula("labor.travel", "Travel (per mobilization)", "vehicles = rooms = people ÷ 2, rounded up   ·   mileage = miles RT × vehicles (× days on a local trip)   ·   travel trip: hotel = days × rooms, per diem = people × days   ·   lift = one rental per 5 days"),
+      formula("labor.sell", "Labor price", "cost = Σ mobilizations + PM + in-house + drafting hours + misc   ·   sell = cost × (1 + markup)"),
+    ],
+  },
+  {
     key: "curtains", label: "Curtain sewing", live: true,
     sub: "Sewing labor on every curtain estimate (#227)",
     note: "Live — a fabric's catalog $/sq ft is fabric cost only; every curtain estimate adds this sewing labor on top. A typed Rose Brand / vendor cost is the full cost and gets no adder.",
@@ -390,9 +469,11 @@ reindex();
 
 /* ---------- engine-backed stores (rates proxied to a pricing engine's own blob, so editing is LIVE) ---------- */
 
-type EngineStore = "travel" | "catalog" | "fixture";
+type EngineStore = "travel" | "catalog" | "fixture" | "labor";
+/** Engine stores that are a plain rates blob over defaults. `labor` (#380) is not: it seeds once and filters its keys. */
+type BlobEngineStore = Exclude<EngineStore, "labor">;
 
-const ENGINE_BLOBS: Record<EngineStore, [string, Record<string, number>]> = {
+const ENGINE_BLOBS: Record<BlobEngineStore, [string, Record<string, number>]> = {
   travel: [TRAVEL_RATES_BLOB, TRAVEL_RATE_DEFAULTS],
   catalog: [CATALOG_RATES_BLOB, CATALOG_RATE_DEFAULTS],
   fixture: [FIXTURE_RATES_BLOB, FIXTURE_RATE_DEFAULTS],
@@ -400,6 +481,7 @@ const ENGINE_BLOBS: Record<EngineStore, [string, Record<string, number>]> = {
 
 async function engineGet(store: EngineStore): Promise<Record<string, number>> {
   await ensureMarkupSettings();
+  if (store === "labor") return getInstallLaborRates();
   const [blob, defaults] = ENGINE_BLOBS[store];
   return withoutBasisKeys(await getBlob(blob, { ...defaults }));
 }
@@ -409,6 +491,7 @@ async function engineSet(
   patch: Record<string, number>
 ): Promise<void> {
   await ensureMarkupSettings();
+  if (store === "labor") return setInstallLaborRates(patch);
   await setBlob(ENGINE_BLOBS[store][0], patch);
 }
 
@@ -485,6 +568,8 @@ export async function resetAll(): Promise<void> {
   await setBlob(TRAVEL_RATES_BLOB, { ...TRAVEL_RATE_DEFAULTS });
   await setBlob(CATALOG_RATES_BLOB, { ...CATALOG_RATE_DEFAULTS });
   await setBlob(FIXTURE_RATES_BLOB, { ...FIXTURE_RATE_DEFAULTS });
+  // #380: every default, stamped — a reset goes to the registry defaults and never re-seeds from the catalog.
+  await setBlob(INSTALL_LABOR_RATES_BLOB, installLaborResetPatch());
 }
 
 /** Read a general rate by id with fallback. */

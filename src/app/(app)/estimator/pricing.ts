@@ -579,11 +579,11 @@ export function computeFixture(
 
 /**
  * Where a resolved rate came from:
- *  - `catalog`: a live `catalog_parts` row (category 'Labor')
- *  - `fallback`: the hardcoded LABOR_RATES_FALLBACK map (no catalog row)
+ *  - `rules`: Estimating Rules → Install labor (#380; blob `install_labor_rates`, loaded by the Estimator page)
+ *  - `fallback`: the built-in LABOR_RATES_FALLBACK map (the server sent no value for this SKU)
  *  - `none`: neither; the rate resolves to 0
  */
-export type RateSource = "catalog" | "fallback" | "none";
+export type RateSource = "rules" | "fallback" | "none";
 
 export type RateFn = ((sku: string) => number) & {
   /** Provenance of `rate(sku)`, present on rate fns built by makeLaborRate.
@@ -591,13 +591,13 @@ export type RateFn = ((sku: string) => number) & {
   source?: (sku: string) => RateSource;
 };
 
-/** Provenance of a single sku against a live catalog rate map. */
+/** Provenance of a single sku against the live Estimating Rules rate map. */
 export function rateSource(live: Record<string, number>, sku: string): RateSource {
-  if (live && live[sku] != null) return "catalog";
+  if (live && live[sku] != null) return "rules";
   return LABOR_RATES_FALLBACK[sku] != null ? "fallback" : "none";
 }
 
-/** Live catalog rates (sku → cost) with the built-in fallback underneath. */
+/** Live Estimating Rules rates (sku → rate) with the built-in fallback underneath. */
 export function makeLaborRate(live: Record<string, number>): RateFn {
   const fn: RateFn = (sku: string) => {
     if (live && live[sku] != null) return live[sku];
