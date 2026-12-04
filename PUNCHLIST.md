@@ -13094,7 +13094,7 @@ Jeff, Dec 4: "Can labor live in estimating rules for the selected disciplines?" 
 - After the deploy, open Estimating Rules → Install labor and confirm the 22 rates match what Catalog → Labor showed. A rate that differs from the built-in default shows as modified; that is expected.
 - Video rates, Labor parts in the picker and the change stamp: answered Dec 4, built as #381.
 
-## 381. Hide Video labor rates, keep Labor parts out of the Estimator picker, stamp who changed each rate — BUILT 2026-12-04, not merged (D1351)
+## 381. Hide Video labor rates, keep Labor parts out of the Estimator picker, stamp who changed each rate — DONE 2026-12-04 (D1351)
 
 Jeff, Dec 4, on #380's open items: "Hide Video and Labor rates and yes add the stamp." See D1351.
 
