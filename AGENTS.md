@@ -159,6 +159,11 @@ Account from the user menu. Everything below exists in the code today.
   seeded once from the catalog's Labor part costs (stamp `_seeded`); those
   catalog rows stay but nothing prices labor from them. Dollar rates — never add
   the blob to the markup conversion's `MARGIN_KEYS`.
+  Video's rates are hidden from the page but still stored (#381). Labor-category
+  parts are not offered by the Estimator's part picker (`searchEstimatorCatalog`).
+- **Every Estimating Rules rate carries a "changed by / when" stamp** (#381):
+  blob `pricing_rule_stamps`, written only when `setValue` / `resetValue` /
+  `resetAll` get an actor (`src/lib/pricing-rule-stamps.ts`). Display-only.
 - **The customer document is the BOM estimate** (#379, 2026-11-24): an estimate
   saved in the Estimator carries `Quote.bomEstimate`, and `bomOutputOf` /
   `revisionBomOutput` (`src/lib/estimate-box-sale/rules.ts`) switch the PDF, the

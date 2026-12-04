@@ -14056,3 +14056,14 @@ Jeff, Dec 4: "Can labor live in estimating rules for the selected disciplines?" 
 - **Not built:** a per-rate "last changed by / when" stamp. Offered; Jeff's "include all" was read as all rates.
 - No migration, no env var. Rollback is safe: older code reads the catalog again.
 - A preview deploy of this branch would run the seed against the shared production database. The values are the same ones production would write, frozen at that moment.
+
+## D1351. Video labor rates hidden, Labor parts out of the Estimator picker, a change stamp on every Estimating Rules rate (#381, 2026-12-04)
+
+Jeff, Dec 4: "Hide Video and Labor rates and yes add the stamp."
+
+- **Video hidden, not deleted** (`INSTALL_LABOR_HIDDEN_DISCIPLINES`): no Estimating Rules row or export line, but `VID-*` stays in the defaults, the blob and `getInstallLaborRates()`. Default taken: Reset every rate leaves a hidden rate at its stored value, since nobody could see or restore it.
+- **Labor parts** are filtered by the existing `isInternalCategory` (`src/lib/catalog-internal.ts`; `isLaborPart` now calls it) in `rankCatalogParts` (`excludeLabor`), through the new `searchEstimatorCatalog` action used by the Estimator picker and the System categories typical-item search. Add a system drops a typical item whose live part is Labor; the stored category keeps it. Saved lines resolve by SKU through unfiltered lookups and are unchanged. Defaults taken: the CSV batch-add by typed SKU, the Assembly Builder search and the track / pipe / lineset part search are not filtered.
+- **Stamp on every rate, not only Install labor** (default taken: one write path, one look). Blob `pricing_rule_stamps`, rate id → `{ by, byName, at }`, separate from every rates blob; pure rules in `src/lib/pricing-rule-stamps.ts`. `setValue` / `resetValue` / `resetAll` take an optional actor; with one, the write and the stamp run in one transaction and only rates whose effective value moved are stamped. No actor (tests, scripts, the #380 seed) writes no stamp. Reset all never erases a stamp.
+- The name is stored as it was at the time; a later rename is not reflected.
+- CSV: the two columns come after the existing six. JSON: a top-level `changes` object, so `rates` stays a map of numbers.
+- No migration, no env var.

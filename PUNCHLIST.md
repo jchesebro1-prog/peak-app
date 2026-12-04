@@ -13092,6 +13092,20 @@ Jeff, Dec 4: "Can labor live in estimating rules for the selected disciplines?" 
 
 **Remaining (Jeff):**
 - After the deploy, open Estimating Rules → Install labor and confirm the 22 rates match what Catalog → Labor showed. A rate that differs from the built-in default shows as modified; that is expected.
-- Video has three rates but is not a scope in Configure labor. Say whether to remove them or add the scope.
-- A Labor part added from the catalog picker as a plain line still prices from the catalog. Say whether to hide those parts from the picker.
-- No change history: the Estimating Rules CSV export is the only snapshot.
+- Video rates, Labor parts in the picker and the change stamp: answered Dec 4, built as #381.
+
+## 381. Hide Video labor rates, keep Labor parts out of the Estimator picker, stamp who changed each rate — BUILT 2026-12-04, not merged (D1351)
+
+Jeff, Dec 4, on #380's open items: "Hide Video and Labor rates and yes add the stamp." See D1351.
+
+- **Video:** the three Video rates no longer show in Estimating Rules → Install labor or its export. They stay stored, so an older labor draft saved under Video prices the same.
+- **Labor parts:** a catalog part in the Labor category is no longer offered by "+ Add part from catalog" on an estimate, by the System categories typical-item search, or as a typical item in Add a system. The Catalog screens still list them and a saved line that uses one is unchanged.
+- **Change stamp:** every rate in Estimating Rules (all groups) shows "Changed by <name> · <date>" once someone changes it; the CSV export gains Changed by / Changed at columns and the JSON export a `changes` object. Only a real change through the page stamps.
+
+**Gates:** tsc 0 errors; eslint 0 errors on the changed files; test:specs exit 0 (10,692 PASS, 0 FAIL, including 74 install-labor checks); next build passes. test:smoke ALL PASSED. Not checked in a browser.
+
+**Remaining (Jeff):**
+- Not checked in a browser: the stamp line's look, the picker without Labor parts, Add a system.
+- Reset every rate now leaves the hidden Video rates alone. Say if it should reset them too.
+- A Labor part can still be added by typing its SKU in the Estimator's CSV batch-add, and is still listed in the Assembly Builder search and the track / pipe / lineset part search in Estimating Rules. Say whether to hide them there.
+- A stamp keeps the person's name as it was at the time of the change.
