@@ -1,5 +1,5 @@
 import type { Worksheet } from "exceljs";
-import { isAdjustmentRow, partsRowItemName, partsRowNotes, reviewMoney, type ReviewSheetBlock } from "./parts-csv";
+import { isAdjustmentRow, partsRowItemName, partsRowNotes, reviewCombinedLabor, reviewMoney, type ReviewSheetBlock } from "./parts-csv";
 
 /** The Estimator's "Review spreadsheet" (#363, Jeff 2026-10-22) — the parts
  *  list (and, since #374, each system's labor rows: man-hours, travel, shop,
@@ -57,8 +57,8 @@ export function packageSellExtra(block: ReviewSheetBlock, sellSum: number): { am
 }
 
 /** The closing rows' labels (#363, #377). ACCTs and Freight print exactly that. */
-export function subtotalLabels(system: string): { cost: string; markup: string; accts: string; freight: string; sell: string } {
-  return { cost: `System cost — ${system}`, markup: `System markup — ${system}`, accts: "ACCTs", freight: "Freight", sell: `Package sell — ${system}` };
+export function subtotalLabels(system: string): { cost: string; markup: string; labor: string; accts: string; freight: string; sell: string } {
+  return { cost: `System cost — ${system}`, markup: `System markup — ${system}`, labor: `Combined labor — ${system}`, accts: "ACCTs", freight: "Freight", sell: `Package sell — ${system}` };
 }
 
 /** Writes the blocks onto the sheet (#363); returns nothing. */
@@ -123,13 +123,17 @@ function writeBlocks(ws: Worksheet, blocks: ReviewSheetBlock[]): void {
       row.font = { bold: true };
       if (topBorder) for (let c = 1; c <= REVIEW_SHEET_HEADER.length; c++) row.getCell(c).border = { top: { style: "thin" } };
     };
-    const closing = n + 1; // System cost; the next three rows follow it
+    const closing = n + 1; // System cost; markup, Combined labor, ACCTs and Freight follow it
     subtotal(labels.cost, { formula: costRange, result: costSum }, "", true);
     subtotal(labels.markup, { formula: `${sellRange}-${costRange}`, result: sellSum - costSum }, "", false);
+    // #383: Labor + Travel at sell, for reading only — those rows are already in System cost and System markup.
+    const labor = reviewCombinedLabor(block.rows);
+    subtotal(labels.labor, labor.indexes.length ? { formula: labor.indexes.map((i) => `${COL.extSell}${first + i}`).join("+"), result: labor.sell } : 0, labor.note, false);
     subtotal(labels.accts, block.fees.accts, "", false);
     subtotal(labels.freight, block.fees.freight, "", false);
     const extra = packageSellExtra(block, sellSum);
-    const sum = [0, 1, 2, 3].map((i) => `${COL.extSell}${closing + i}`).join("+");
+    // Offset 2 is Combined labor: never summed.
+    const sum = [0, 1, 3, 4].map((i) => `${COL.extSell}${closing + i}`).join("+");
     const tail = Math.abs(extra.amount) < 0.005 ? "" : `${extra.amount < 0 ? "-" : "+"}${Math.abs(extra.amount).toFixed(2)}`;
     subtotal(labels.sell, { formula: `${sum}${tail}`, result: block.price }, extra.note, true);
   });

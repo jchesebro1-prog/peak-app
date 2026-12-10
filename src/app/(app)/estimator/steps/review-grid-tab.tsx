@@ -34,7 +34,7 @@ const NOTES_COL = 13;
 /**
  * Internal review's Review tab (#378, Jeff 2026-11-23) — the Review
  * spreadsheet on screen: every part and labor row with its cost, sell and
- * markup, then each system's five closing rows. It reads the LIVE estimate
+ * markup, then each system's six closing rows. It reads the LIVE estimate
  * (the screen's systems, saved or not), exactly as the download does, and
  * never shows anything to the client.
  */

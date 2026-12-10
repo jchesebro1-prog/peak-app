@@ -466,6 +466,36 @@ export function reviewMoney(n: number): string {
 
 const HOUR_UNITS = new Set(["hr", "hrs", "hour", "hours", "mh", "manhour", "manhours", "man-hour", "man-hours"]);
 const LABOR_SOURCE = "Labor";
+const LABOR_HOURS_DESC = "Labor (man-hours)";
+const LABOR_TRAVEL_DESC = "Travel";
+
+/** #383 (Jeff 2026-12-10): the Review spreadsheet's Combined labor row — a block's Labor (man-hours) and Travel
+ *  rows only, at sell. Information only: both rows are already inside System cost and System markup, so the row
+ *  is never added into Package sell. `indexes` are the rows' positions in `rows` (the sheet sums those cells). */
+export function reviewCombinedLabor(rows: PartsListRow[]): { indexes: number[]; cost: number; sell: number; note: string } {
+  const indexes: number[] = [];
+  let cost = 0;
+  let sell = 0;
+  const split: string[] = [];
+  for (const [desc, label] of [[LABOR_HOURS_DESC, "Labor"], [LABOR_TRAVEL_DESC, "Travel"]] as const) {
+    let part = 0;
+    let found = false;
+    rows.forEach((r, i) => {
+      if (r.source !== LABOR_SOURCE || r.desc !== desc) return;
+      found = true;
+      indexes.push(i);
+      cost += r.qty * r.unitCost;
+      part += r.qty * r.lineSell;
+    });
+    sell += part;
+    if (found) split.push(`${label} ${reviewMoney(part)}`);
+  }
+  indexes.sort((a, b) => a - b);
+  cost = round2(cost);
+  sell = round2(sell);
+  const note = indexes.length ? [`Cost ${reviewMoney(cost)}`, ...split, "Included above, not added again"].join(" · ") : "";
+  return { indexes, cost, sell, note };
+}
 
 /** A section's labor lines for the Review spreadsheet (#374): what `expand` skips as labor, minus
  *  options, bonus lines and bad quantities. */
@@ -553,10 +583,10 @@ export function reviewLaborRows(section: SpecSection, defaultRoom = ""): PartsLi
       }
       const estimatedNote = estimated ? ["Some hours estimated at 8 hr/day"] : [];
       if (!unknown && hours > 0) {
-        out.push({ ...base("Labor (man-hours)"), qty: hours, unit: "hr", unitCost: cost / hours, unitSell: sell / hours, lineSell: sell / hours, notes: estimatedNote });
+        out.push({ ...base(LABOR_HOURS_DESC), qty: hours, unit: "hr", unitCost: cost / hours, unitSell: sell / hours, lineSell: sell / hours, notes: estimatedNote });
       } else {
         const missing = hours > 0 ? `Hours not recorded on every line (${+hours.toFixed(2)} hr known)` : "Hours not recorded";
-        out.push({ ...base("Labor (man-hours)"), qty: 1, unit: "ea", unitCost: cost, unitSell: sell, lineSell: sell, notes: [missing, ...estimatedNote] });
+        out.push({ ...base(LABOR_HOURS_DESC), qty: 1, unit: "ea", unitCost: cost, unitSell: sell, lineSell: sell, notes: [missing, ...estimatedNote] });
       }
     }
   }
@@ -569,7 +599,7 @@ export function reviewLaborRows(section: SpecSection, defaultRoom = ""): PartsLi
       const c = costOf(list.filter((x) => x.laborTravel === kind));
       if (Math.abs(c) >= 0.005) parts.push(`${label} ${reviewMoney(c)}`);
     }
-    lump(list, "Travel", parts.length ? [parts.join(" · ")] : []);
+    lump(list, LABOR_TRAVEL_DESC, parts.length ? [parts.join(" · ")] : []);
   }
   lump(groups.shop, "Shop & engineering");
   lump(groups.lift, "Lift rental");
@@ -579,7 +609,7 @@ export function reviewLaborRows(section: SpecSection, defaultRoom = ""): PartsLi
 }
 
 /** One system's block of the Review spreadsheet (#363, #377): its listed rows, then
- *  its closing rows (System cost, System markup, ACCTs, Freight, Package sell).
+ *  its closing rows (System cost, System markup, Combined labor (#383), ACCTs, Freight, Package sell).
  *  `price` is what the system actually sells for (`systemSellTotal`). */
 export type ReviewSheetBlock = {
   sectionId: string;

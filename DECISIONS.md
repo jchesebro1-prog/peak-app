@@ -14079,3 +14079,13 @@ Jeff, Dec 4: autosave "isn't saving" on a Draft whose chip read Saved ✓.
 - **Default taken:** an emptied box does not commit on a pause (quantity would save as 0, the Sell box would clear a typed price); it still commits on Enter or leaving.
 - Not covered: a reload or Back inside the 700 ms window. The other commit-on-leave boxes (quote name, category, group rename, bidder fields, bonus share) are unchanged.
 - No migration, no env var. Checks in `scripts/test-estimate-live-save.ts` (`typedFieldChecks`).
+
+## D1353. Review spreadsheet gains a Combined labor closing row, information only (#383, 2026-12-10)
+
+Jeff, Dec 10, asked for one line between System markup and ACCTs combining labor and travel, then chose: information only; Labor + Travel only; sell, with cost in Notes.
+
+- `reviewCombinedLabor(rows)` (`parts-csv.ts`) picks a block's rows with source "Labor" and description "Labor (man-hours)" or "Travel" and returns their positions, cost, sell and the note. Shop & engineering, Lift rental, Project allowance and the legacy Performance bonus row are left out.
+- The row sits third of six closing rows in both `review-sheet-xlsx.ts` and `review-grid.ts` (label from `subtotalLabels().labor`). In the workbook its amount is a formula over those rows' Ext Sell cells, or 0 when there are none.
+- Package sell's formula sums System cost, System markup, ACCTs and Freight and skips the new row: labor is already inside cost and markup, so adding it would count it twice.
+- Default taken: the row always prints, 0 with no note on a system without labor, so every block has the same six rows.
+- No migration, no env var.

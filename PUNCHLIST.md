@@ -13125,3 +13125,17 @@ Jeff, Dec 4: "We also need to double check why autosave isn't saving" (a Draft; 
 - Say whether this was the case you hit. If not: which box or button, and what was missing after you came back.
 - A value typed and abandoned within 0.7 s (reload or Back straight after the last key) is still lost.
 - Not changed: the system markup and freight boxes, configurators and the custom-part form were not re-checked for the same pattern beyond a search for commit-on-leave boxes (quote name, category, group rename, bidder link / bid number, bonus share commit on leaving; none of them is covered by the chip).
+
+## 383. Review spreadsheet: a Combined labor row between System markup and ACCTs — DONE 2026-12-10 (D1353)
+
+Jeff, Dec 10: "I need a line between system markup and ACCTs that is the combined labor of that system amount that would combine Labor and Travel Costs into one line."
+
+- Every system on the Review spreadsheet, and on Internal review's Review tab, now closes with six rows: System cost, System markup, **Combined labor — <system>**, ACCTs, Freight, Package sell.
+- The amount is the sell price of that system's Labor (man-hours) and Travel rows added together. Notes show the cost and the split, e.g. "Cost $700.00 · Labor $800.00 · Travel $260.00 · Included above, not added again".
+- Jeff's answers (Dec 10): information only, Labor + Travel only, sell with cost in Notes. So System cost and System markup still include labor, and Package sell does not add the new row. Shop & engineering, Lift rental and Project allowance are not in it.
+- A system with no labor or travel prints the row as $0.00 with no note.
+- In the .xlsx the amount is a formula over the Labor and Travel rows' Ext Sell cells.
+
+**Gates:** tsc 0 errors; eslint 0 errors on the changed files; test:specs exit 0 (10,711 PASS, 0 FAIL); next build passes; test:smoke ALL PASSED. Not opened in Excel or a browser.
+
+**Remaining (Jeff):** download a Review spreadsheet for an estimate with labor and check the row in Excel.

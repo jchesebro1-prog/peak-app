@@ -169,6 +169,10 @@ Account from the user menu. Everything below exists in the code today.
   (`estimator/typed-field.tsx`, rules in `src/lib/estimate-live-save/typed-field.ts`):
   Enter, leaving the box, or 0.7 s without typing. A box that commits only on
   blur never reaches the live save, so the chip reads "Saved ✓" over lost work.
+- **Review spreadsheet closing rows** (#377, #383): System cost, System markup,
+  Combined labor, ACCTs, Freight, Package sell. Combined labor
+  (`reviewCombinedLabor`, `parts-csv.ts`) is the Labor (man-hours) + Travel rows
+  at sell, information only: Package sell never adds it.
 - **The customer document is the BOM estimate** (#379, 2026-11-24): an estimate
   saved in the Estimator carries `Quote.bomEstimate`, and `bomOutputOf` /
   `revisionBomOutput` (`src/lib/estimate-box-sale/rules.ts`) switch the PDF, the
