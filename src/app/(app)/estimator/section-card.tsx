@@ -58,7 +58,7 @@ const NEW_GROUP = "__new";
  *  #143 replaced "import" with "vendor": the CSV importer is no longer
  *  separately openable — it lives inside the catalog panel, where the parts it
  *  batch-adds come from — and "+ Vendor quote" became its own method. */
-export type InputKind = "catalog" | "custom" | "curtain" | "fixture" | "labor" | "vendor" | "track" | "pipe" | "lineset";
+export type InputKind = "catalog" | "custom" | "curtain" | "fixture" | "labor" | "vendor" | "track" | "pipe" | "lineset" | "strip";
 
 const LBL: CSSProperties = {
   display: "block",
@@ -215,6 +215,7 @@ export type SectionCardProps = {
   /** #373: "+ Configure pipe" / "+ Configure lineset". */
   onTogglePipe: () => void;
   onToggleLineset: () => void;
+  onToggleStrip: () => void;
   onToggleCustom: () => void;
   onToggleVendor: () => void;
   onAddPart: (cat: SuggestPart, qty: number) => void;
@@ -1262,7 +1263,7 @@ export default function SectionCard(p: SectionCardProps) {
                     {p.onToggleLineSelected && !isMovableLine(it) && <span aria-hidden="true" data-line-check-pad="" style={{ width: LINE_CHECK_SIZE, flexShrink: 0 }} />}
                     <div style={{ minWidth: 0, flex: 1 }}>
                     <div
-                      title={laborEditable ? lineDesc + " — click to edit this labor" : trackEditable ? lineDesc + " — click to edit this track" : riggingEditable ? lineDesc + " — click to edit this " + (it.rigging?.kind === "lineset" ? "lineset" : "pipe") : curtainEditable ? lineDesc + " — click to edit this curtain" : customEditable ? lineDesc + " — click to edit this custom part" : lineDesc}
+                      title={laborEditable ? lineDesc + " — click to edit this labor" : trackEditable ? lineDesc + " — click to edit this track" : riggingEditable ? lineDesc + " — click to edit this " + (it.rigging?.kind === "lineset" ? "lineset" : it.rigging?.kind === "strip" ? "connector strip" : "pipe") : curtainEditable ? lineDesc + " — click to edit this curtain" : customEditable ? lineDesc + " — click to edit this custom part" : lineDesc}
                       onClick={lineEditable ? openLine : undefined}
                       style={{
                         lineHeight: 1.3,
@@ -1327,7 +1328,7 @@ export default function SectionCard(p: SectionCardProps) {
                       )}
                       {!!it.rigging && (
                         <span style={{ fontSize: 9.5, fontWeight: 700, color: "#fff", background: "var(--accent)", padding: "1px 6px", borderRadius: 4, letterSpacing: ".04em", marginLeft: 6 }}>
-                          {it.rigging.kind === "lineset" ? "LINESET" : "PIPE"}
+                          {it.rigging.kind === "lineset" ? "LINESET" : it.rigging.kind === "strip" ? "STRIP" : "PIPE"}
                         </span>
                       )}
                       {!!it.labor && (
@@ -1800,6 +1801,7 @@ export default function SectionCard(p: SectionCardProps) {
               {addBtn("+ Configure track", p.onToggleTrack, openMethod === "track")}
               {addBtn("+ Configure pipe", p.onTogglePipe, openMethod === "pipe")}
               {addBtn("+ Configure lineset", p.onToggleLineset, openMethod === "lineset")}
+              {addBtn("+ Configure connector strip", p.onToggleStrip, openMethod === "strip")}
               {addBtn("+ Add assembly", p.onToggleFixture, openMethod === "fixture")}
               {!p.boxSale && addBtn("+ Configure labor", p.onToggleLabor, openMethod === "labor")}
               {addBtn("+ Build custom part", handleToggleCustom, openMethod === "custom")}

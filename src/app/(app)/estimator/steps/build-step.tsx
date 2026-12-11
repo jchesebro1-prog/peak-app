@@ -25,6 +25,7 @@ import LaborModal from "../labor-modal";
 import TrackModal from "../track-modal";
 import PipeModal from "../pipe-modal";
 import LinesetModal from "../lineset-modal";
+import StripModal from "../strip-modal";
 import VendorQuoteModal from "../vendor-quote-modal";
 import { RepriceBanner } from "../reprice-banner";
 import { bonusNotFigured, bonusRulesApply, isBonusEligibleQuote } from "@/lib/estimate-bonus/rules";
@@ -85,6 +86,13 @@ export function BuildStep({ s, onOpenNarrative, presentationHref, onOpenPresenta
     linesetFor,
     linesetSec,
     linesetTypes,
+    addStrip,
+    stripDraft,
+    setStripDraft,
+    stripEdit,
+    stripFor,
+    stripSec,
+    stripTypes,
     addVendorLine,
     applyAutoMiles,
     applyTravelTrip,
@@ -623,6 +631,7 @@ export function BuildStep({ s, onOpenNarrative, presentationHref, onOpenPresenta
                     onToggleTrack={() => openInputMethod("track", sec.id)}
                     onTogglePipe={() => openInputMethod("pipe", sec.id)}
                     onToggleLineset={() => openInputMethod("lineset", sec.id)}
+                    onToggleStrip={() => openInputMethod("strip", sec.id)}
                     onToggleCustom={() => openInputMethod("custom", sec.id)}
                     onToggleVendor={() => openInputMethod("vendor", sec.id)}
                     onAddPart={(cat, qty) => addPart(sec.id, cat, qty)}
@@ -827,6 +836,21 @@ export function BuildStep({ s, onOpenNarrative, presentationHref, onOpenPresenta
           readOnly={linesetEdit?.readOnly ?? null}
           onSet={(field, val) => setLinesetDraft((d) => ({ ...d, [field]: val }))}
           onAdd={() => addLineset(linesetFor)}
+          onClose={closeInput}
+          confirmClose={confirmDiscardInput}
+        />
+      )}
+      {stripFor && (
+        <StripModal
+          secName={stripSec ? stripSec.name : ""}
+          draft={stripDraft}
+          types={stripTypes}
+          catalog={riggingCat}
+          margin={tierMargin}
+          editing={!!stripEdit}
+          readOnly={stripEdit?.readOnly ?? null}
+          onSet={(field, val) => setStripDraft((d) => ({ ...d, [field]: val }))}
+          onAdd={() => addStrip(stripFor)}
           onClose={closeInput}
           confirmClose={confirmDiscardInput}
         />

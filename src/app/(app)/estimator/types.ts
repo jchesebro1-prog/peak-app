@@ -19,7 +19,7 @@ import type { TrackMounting, TrackOperation, TrackSeries } from "@/lib/track-ser
 import type { SystemIntro } from "@/lib/narrative/intros";
 import type { ProjectDiscounts } from "@/lib/project-discounts/rules";
 import type { RepricedOnRevise } from "@/lib/estimate-reprice/rules";
-import type { LinesetType, PipeType, RiggingConfig } from "@/lib/rigging-config/types";
+import type { LinesetType, PipeType, RiggingConfig, StripType } from "@/lib/rigging-config/types";
 
 export const PAYMENT_TERMS = ["Deposit with terms", "100% prepay", "Net 30", "Net 60", "Unknown"] as const;
 export type PaymentTerms = (typeof PAYMENT_TERMS)[number];
@@ -406,6 +406,9 @@ export type PipeDraft = { typeId: string; run: string; qty: string; hangerSpacin
 /** #373: the lineset configurator's form. Blank lines / allowance = the defaults. */
 export type LinesetDraft = { typeId: string; sets: string; width: string; gridHeight: string; linesPerSet: string; allowance: string; label: string };
 
+/** #385: the connector strip configurator's form (rigging-bom.ts turns it into a StripConfig). Blank circuits / spacing = none / the type's. */
+export type StripDraft = { typeId: string; length: string; connectorSku: string; connectors: string; circuits: string; qty: string; bracketSpacing: string; label: string };
+
 /** One typed materials row in the vendor-quote form (strings while editing). */
 export type VendorLineDraft = {
   id: number;
@@ -673,6 +676,8 @@ export type EstimatorProps = {
   /** #373: every pipe and lineset type, active or not. A deleted one is simply absent. */
   pipeTypes: PipeType[];
   linesetTypes: LinesetType[];
+  /** #385: every connector strip type, active or not. */
+  stripTypes: StripType[];
   /** #373: the live catalog part behind every SKU those types map directly. */
   riggingParts: Record<string, TrackPart>;
   /** Live labor/travel rates from Estimating Rules → Install labor (#380; rate SKU → rate). */

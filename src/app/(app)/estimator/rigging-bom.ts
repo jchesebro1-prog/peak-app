@@ -2,14 +2,15 @@ import { sellAt } from "@/lib/markup";
 import type { ResolvedFixtureAssembly } from "@/lib/fixture-assemblies";
 import { linesetQuantities } from "@/lib/rigging-config/lineset";
 import { pipeQuantities } from "@/lib/rigging-config/pipe";
+import { stripConnectorLabel, stripQuantities } from "@/lib/rigging-config/connector-strip";
 import {
-  LINESET_ROLES, LINESET_ROLE_NAMES, LINESET_TYPES_HOME, PIPE_TYPES_HOME, isFootUnit,
-  type LinesetConfig, type LinesetRole, type LinesetSource, type LinesetType, type PipeConfig, type PipeType,
+  LINESET_ROLES, LINESET_ROLE_NAMES, LINESET_TYPES_HOME, PIPE_TYPES_HOME, STRIP_TYPES_HOME, isFootUnit,
+  type LinesetConfig, type LinesetRole, type LinesetSource, type LinesetType, type PipeConfig, type PipeType, type StripConfig, type StripType,
 } from "@/lib/rigging-config/types";
 import { round2 } from "./pricing";
 import { fmtFt } from "./track-bom";
 import { catalogAddPrice, seedMarkupOf } from "./tier-reprice";
-import type { CurtainDraft, LinesetDraft, PipeDraft, SpecItem, TrackPart } from "./types";
+import type { CurtainDraft, LinesetDraft, PipeDraft, SpecItem, StripDraft, TrackPart } from "./types";
 
 /**
  * #373 — pricing a configured pipe or lineset and the one estimate line it
@@ -146,6 +147,26 @@ export function linesetBom(config: LinesetConfig, type: LinesetType | null | und
   return priceRows(type.name, LINESET_TYPES_HOME, wanted, catalog, tierMargin);
 }
 
+/** #385 — a connector strip: per-foot strip, the chosen connector and brackets. */
+export function stripBom(config: StripConfig, type: StripType | null | undefined, catalog: RiggingCatalog, tierMargin: number | null | undefined): RiggingBom {
+  if (!type) return empty(RIGGING_TYPE_GONE);
+  const q = stripQuantities(config, type);
+  if (q.errors.length) return { rows: [], errors: q.errors, warnings: [], cost: 0, price: 0 };
+  const qty = (role: "perFoot" | "connector" | "bracket") => q.rows.find((r) => r.role === role)?.qty ?? 0;
+  const wanted: Wanted[] = [
+    { key: "perFoot", label: "Strip (per foot)", qty: qty("perFoot"), source: partSource(type.perFootSku), unit: "foot" },
+    { key: "connector", label: `Connector (${stripConnectorLabel(type, config.connectorSku, own(catalog.parts, config.connectorSku)?.desc)})`, qty: qty("connector"), source: partSource(config.connectorSku) },
+    { key: "bracket", label: "Hanging bracket", qty: qty("bracket"), source: partSource(type.bracketSku), mount: true },
+  ];
+  const bom = priceRows(type.name, STRIP_TYPES_HOME, wanted, catalog, tierMargin);
+  return { ...bom, warnings: [...q.warnings, ...bom.warnings] };
+}
+
+export function stripLineDesc(c: StripConfig, type: Pick<StripType, "name" | "connectors">, connectorDesc?: string): string {
+  const label = (c.label || "").trim() || "Connector strip";
+  return `${label} — ${type.name}, ${fmtFt(c.lengthFt)}, ${c.connectors} × ${stripConnectorLabel(type, c.connectorSku, connectorDesc)}${c.circuits !== undefined ? `, ${c.circuits} ckt` : ""}${c.qty > 1 ? ` (${c.qty} strips)` : ""}`;
+}
+
 export function pipeLineDesc(c: PipeConfig, type: Pick<PipeType, "name">): string {
   const label = (c.label || "").trim() || "Pipe";
   return `${label} — ${type.name}, ${fmtFt(c.runFt)} run${c.qty > 1 ? ` (${c.qty} pipes)` : ""}`;
@@ -189,6 +210,16 @@ export function cleanLinesetConfig(c: LinesetConfig): LinesetConfig {
   };
 }
 
+export function cleanStripConfig(c: StripConfig): StripConfig {
+  const label = (c.label || "").trim();
+  return {
+    typeId: c.typeId, lengthFt: c.lengthFt, connectorSku: c.connectorSku, connectors: c.connectors, qty: c.qty,
+    ...(c.circuits !== undefined ? { circuits: c.circuits } : {}),
+    ...(c.bracketSpacingFt !== undefined ? { bracketSpacingFt: c.bracketSpacingFt } : {}),
+    ...(label ? { label } : {}),
+  };
+}
+
 export function pipeLine(config: PipeConfig, type: PipeType | null | undefined, catalog: RiggingCatalog, tierMargin: number | null | undefined): RiggingLineResult {
   const bom = pipeBom(config, type, catalog, tierMargin);
   if (!type || bom.errors.length) return { ok: false, errors: bom.errors, bom };
@@ -200,6 +231,12 @@ export function linesetLine(config: LinesetConfig, type: LinesetType | null | un
   if (!type || bom.errors.length) return { ok: false, errors: bom.errors, bom };
   const { liftLines } = linesetQuantities(config, type);
   return buildLine("LNS-" + type.id.toUpperCase(), linesetLineDesc(config, type, liftLines), { kind: "lineset", ...cleanLinesetConfig(config) }, type.manufacturer, bom);
+}
+
+export function stripLine(config: StripConfig, type: StripType | null | undefined, catalog: RiggingCatalog, tierMargin: number | null | undefined): RiggingLineResult {
+  const bom = stripBom(config, type, catalog, tierMargin);
+  if (!type || bom.errors.length) return { ok: false, errors: bom.errors, bom };
+  return buildLine("STR-" + type.id.toUpperCase(), stripLineDesc(config, type, own(catalog.parts, config.connectorSku)?.desc), { kind: "strip", ...cleanStripConfig(config) }, type.manufacturer, bom);
 }
 
 /* ---------------- drafts ---------------- */
@@ -251,6 +288,28 @@ export function linesetConfigFromDraft(d: LinesetDraft): LinesetConfig {
 
 export function linesetDraftFromConfig(c: LinesetConfig): LinesetDraft {
   return { typeId: c.typeId, sets: str(c.sets), width: str(c.widthFt), gridHeight: str(c.gridHeightFt), linesPerSet: str(c.linesPerSet), allowance: str(c.allowanceFt), label: c.label || "" };
+}
+
+export function freshStripDraft(all: readonly StripType[]): StripDraft {
+  const t = selectableTypes(all)[0];
+  return { typeId: t?.id || "", length: "", connectorSku: t?.connectors[0]?.sku || "", connectors: "", circuits: "", qty: "1", bracketSpacing: "", label: "" };
+}
+
+export function stripConfigFromDraft(d: StripDraft): StripConfig {
+  const qtyText = (d.qty ?? "").trim();
+  const label = (d.label || "").trim();
+  const circuits = optionalNum(d.circuits);
+  const spacing = optionalNum(d.bracketSpacing);
+  return {
+    typeId: d.typeId, lengthFt: numOf(d.length), connectorSku: d.connectorSku, connectors: numOf(d.connectors), qty: qtyText === "" ? 1 : Number(qtyText),
+    ...(circuits !== undefined ? { circuits } : {}),
+    ...(spacing !== undefined ? { bracketSpacingFt: spacing } : {}),
+    ...(label ? { label } : {}),
+  };
+}
+
+export function stripDraftFromConfig(c: StripConfig): StripDraft {
+  return { typeId: c.typeId, length: str(c.lengthFt), connectorSku: c.connectorSku, connectors: str(c.connectors), circuits: str(c.circuits), qty: str(c.qty), bracketSpacing: str(c.bracketSpacingFt), label: c.label || "" };
 }
 
 /* ---------------- Add pipe from a curtain ---------------- */

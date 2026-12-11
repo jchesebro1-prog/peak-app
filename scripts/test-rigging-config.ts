@@ -24,6 +24,7 @@ import { bomModelEligible } from "../src/lib/estimate-output/bom-models";
 import {
   curtainPipeDraft, curtainPipePrefill, followCurtainPipePrefill, freshLinesetDraft, freshPipeDraft, linesetBom, linesetConfigFromDraft, linesetDraftFromConfig, linesetLine,
   pipeBom, pipeConfigFromDraft, pipeDraftFromConfig, pipeLine, riggingCatalog, selectableTypes,
+  cleanStripConfig, freshStripDraft, stripBom, stripConfigFromDraft, stripDraftFromConfig, stripLine,
 } from "../src/app/(app)/estimator/rigging-bom";
 
 const PIPE: PipeType = {
@@ -345,11 +346,47 @@ function reviewFixChecks(ok: Ok) {
   ok(!linesetQuantities({ typeId: "quarter", sets: 1, widthFt: 250, gridHeightFt: 40 }, LINESET).errors.length, "#373 review 8: a wide stage with a blank field is not an error");
 }
 
+function stripPricingChecks(ok: Ok) {
+  const STRIP: StripType = { id: "etc-9900", name: "9900 Series", manufacturer: "ETC", perFootSku: "STRIP-FT", connectors: [{ sku: "CON-L520", label: "L5-20" }, { sku: "CON-SPG" }], bracketSku: "BRKT", bracketSpacingFt: 5, active: true };
+  const cfg = { typeId: "etc-9900", lengthFt: 40, connectorSku: "CON-L520", connectors: 20, qty: 1 };
+  const SPARTS = { "STRIP-FT": part("STRIP-FT", 10, 0, "ft"), "CON-L520": part("CON-L520", 20), "CON-SPG": part("CON-SPG", 15), BRKT: part("BRKT", 5) };
+  const SCAT = riggingCatalog(SPARTS, []);
+  const sb = stripBom(cfg, STRIP, SCAT, 0.5);
+  ok(!sb.errors.length && sb.cost === 40 * 10 + 20 * 20 + 9 * 5 && sb.price === 1267.5, "#385 strip price: length × per-foot + connectors + brackets, at the tier seed");
+  ok(sb.rows.map((r) => r.label).join() === "Strip (per foot),Connector (L5-20),Hanging bracket" && sb.rows[2].mount, "#385 strip rows named; brackets are mounts");
+  ok(stripBom({ ...cfg }, { ...STRIP, bracketSku: undefined }, SCAT, 0.5).errors[0].includes("Estimating Rules → Connector strip types"), "#385 strip: an unmapped bracket blocks by name");
+  ok(stripBom({ ...cfg }, null, SCAT, 0.5).errors[0].includes("no longer exists"), "#385 strip: deleted type");
+  ok(stripBom({ ...cfg }, STRIP, riggingCatalog({ ...SPARTS, "STRIP-FT": part("STRIP-FT", 10, 0, "ea") }, []), 0.5).warnings.some((w) => w.includes("counts feet")), "#385 strip: non-foot unit warns");
+  ok(stripBom({ ...cfg, circuits: 24 }, STRIP, SCAT, 0.5).warnings.some((w) => w.includes("More circuits")), "#385 strip: engine warnings carry into the BOM");
+  const sl = stripLine({ ...cfg, qty: 2, circuits: 20, label: "1st electric" }, STRIP, SCAT, 0.5);
+  ok(sl.ok && sl.item.sku === "STR-ETC-9900" && sl.item.unit === "lot" && sl.item.qty === 1 && sl.item.rigging?.kind === "strip" && sl.item.components!.length === 3, "#385 strip line: one lot with config and parts");
+  ok(sl.ok && sl.item.desc === "1st electric — 9900 Series, 40', 20 × L5-20, 20 ckt (2 strips)", "#385 strip line: description");
+  ok(sl.ok && sl.item.components!.find((c) => c.sku === "BRKT")?.role === "mount", "#385 strip line: brackets are mounts");
+  const plain = stripLine(cfg, STRIP, SCAT, 0.5);
+  ok(plain.ok && plain.item.desc === "Connector strip — 9900 Series, 40', 20 × L5-20", "#385 strip line: default label, no ckt, no strips count for one");
+  ok(!stripLine({ ...cfg, lengthFt: NaN }, STRIP, SCAT, 0.5).ok, "#385 strip line: invalid input is refused");
+  const sd = stripDraftFromConfig({ ...cfg, circuits: 12, bracketSpacingFt: 8, label: "L" });
+  ok(JSON.stringify(cleanStripConfig(stripConfigFromDraft(sd))) === JSON.stringify(cleanStripConfig({ ...cfg, circuits: 12, bracketSpacingFt: 8, label: "L" })), "#385 draft: round trip");
+  const blank = stripConfigFromDraft({ typeId: "a", length: "", connectorSku: "X", connectors: "", circuits: "", qty: "", bracketSpacing: "", label: " " });
+  ok(Number.isNaN(blank.lengthFt) && Number.isNaN(blank.connectors) && blank.circuits === undefined && blank.bracketSpacingFt === undefined, "#385 draft: blanks");
+  ok(freshStripDraft([{ ...STRIP, active: false }, { ...STRIP, id: "on" }]).typeId === "on" && freshStripDraft([STRIP]).connectorSku === "CON-L520" && freshStripDraft([STRIP]).qty === "1", "#385 draft: first active type and its first connector");
+
+  if (!sl.ok) return;
+  const line = { ...sl.item, id: 1 } as SpecItem;
+  const sec = { id: "s", name: "S", kind: "materials", mfr: "", freightPct: 0, items: [line] } as unknown as SpecSection;
+  const moved = repriceForTier([sec], 0.5, 0.25).sections[0].items[0];
+  ok(moved.price === sl.item.cost * 1.25 && moved.rigging?.kind === "strip", "#385 tier re-price: a strip line moves to the new seed");
+  const copied = copySectionForTarget(sec, { newSectionId: "n", catalog: new Map([["STRIP-FT", { sku: "STRIP-FT", cost: 10, list: 0 }]]), fixtures: new Map(), sourceTierMargin: 0.5, targetTierMargin: 0.5 }).section.items[0];
+  ok(copied.rigging?.kind === "strip" && copied.price === sl.item.cost * 1.5, "#385 Copy system: the strip config travels and the sell follows the seed");
+  ok(!isAssemblyLine(line) && !bomModelEligible({ ...line, components: [] }) && !isCustomLineEditable({ ...line, custom: true }), "#385 readers: a strip line reads as a configured line");
+}
+
 export async function riggingConfigChecks(ok: Ok) {
   engineChecks(ok);
   typeChecks(ok);
   renameChecks(ok);
   stripChecks(ok);
+  stripPricingChecks(ok);
   pricingChecks(ok);
   readerChecks(ok);
   reviewFixChecks(ok);

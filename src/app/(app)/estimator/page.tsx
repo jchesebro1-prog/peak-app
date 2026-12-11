@@ -22,8 +22,8 @@ import { loadPipelines } from "@/lib/pipelines-server";
 import { getFixtureRates, getInstallLaborRates, loadBonusRates, loadCurtainSewingPct } from "@/lib/stores/pricing";
 import { loadFreightRule } from "@/lib/freight-rule-load";
 import { listTrackSeries } from "@/lib/stores/track-series";
-import { listLinesetTypes, listPipeTypes } from "@/lib/stores/rigging-types";
-import { linesetTypeSkus, pipeTypeSkus } from "@/lib/rigging-config/types";
+import { listLinesetTypes, listPipeTypes, listStripTypes } from "@/lib/stores/rigging-types";
+import { linesetTypeSkus, pipeTypeSkus, stripTypeSkus } from "@/lib/rigging-config/types";
 import { getSystemCategories } from "@/lib/stores/system-categories";
 import type { CategoryOption } from "@/lib/system-categories";
 import { isInternalCategory } from "@/lib/catalog-internal";
@@ -315,7 +315,7 @@ export default async function EstimatorPage({
   // server-side backstop behind every link fix.
   if (q && estimatorShouldRedirect(q)) redirect(quoteBuilderHref(q));
   const settingsLoad = getSettings();
-  const [fabricRows, laborRates, customerDocs, settings, fixtureRates, roster, catalogRows, pipelines, fixtures, curtainSewingPct, freightRule, trackSeries, pipeTypes, linesetTypes, narrativeIntros, estimateOutputDefaults, systemCategories] =
+  const [fabricRows, laborRates, customerDocs, settings, fixtureRates, roster, catalogRows, pipelines, fixtures, curtainSewingPct, freightRule, trackSeries, pipeTypes, linesetTypes, stripTypes, narrativeIntros, estimateOutputDefaults, systemCategories] =
     await Promise.all([
       fabricParts(),
       getInstallLaborRates(),
@@ -331,6 +331,7 @@ export default async function EstimatorPage({
       listTrackSeries(),
       listPipeTypes(),
       listLinesetTypes(),
+      listStripTypes(),
       listIntros(),
       getEstimateOutputDefaults(),
       loadSystemCategoryOptions(),
@@ -369,7 +370,7 @@ export default async function EstimatorPage({
     trackParts[p.sku] = { sku: p.sku, desc: p.desc || "", cost: Number(p.cost) || 0, list: Number(p.list) || 0, unit: p.unit || "ea", mfr: p.mfr || "" };
   }
   // #373: the same, for the pipe and lineset types' directly mapped parts.
-  const riggingSkus = new Set([...pipeTypes.flatMap((t) => pipeTypeSkus(t)), ...linesetTypes.flatMap((t) => linesetTypeSkus(t))]);
+  const riggingSkus = new Set([...pipeTypes.flatMap((t) => pipeTypeSkus(t)), ...linesetTypes.flatMap((t) => linesetTypeSkus(t)), ...stripTypes.flatMap((t) => stripTypeSkus(t))]);
   const riggingParts: Record<string, TrackPart> = {};
   for (const p of catalogRows) {
     if (!riggingSkus.has(p.sku)) continue;
@@ -480,6 +481,7 @@ export default async function EstimatorPage({
       trackParts={trackParts}
       pipeTypes={pipeTypes}
       linesetTypes={linesetTypes}
+      stripTypes={stripTypes}
       riggingParts={riggingParts}
       laborRates={laborRates}
       fixtureRates={fixtureRates}

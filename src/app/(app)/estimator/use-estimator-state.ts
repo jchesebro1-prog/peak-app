@@ -23,7 +23,7 @@ import { DISC_LABEL, type SuggestPart } from "./estimator-data";
 import { cleanTaxScope, parsePctInput, withoutTaxScope } from "@/lib/estimate-tax-bond/rules";
 import { backSolveExtSell, priceFromUnitSellEdit, repriceAtMarkup, buildLaborItems, computeCurtain, computeLabor, lineMarkupOf, makeLaborRate, repricedAtLineMarkup, round2, clearSellOverride, parseSellOverride, SYSTEM_PRICE_STEP, systemSellTotal, totals, preTaxTotal, vendorTotalSeed, withPriceRound } from "./pricing";
 import type { PdfToggle } from "./preview-doc";
-import { type CurtainDraft, type CustomDraft, type EstimatorProps, type FixtureDraft, type LaborDraft, type LinesetDraft, type MobDraft, type PipeDraft, type SpecItem, type SpecMob, type SpecSection, type TrackDraft, type TravelLite, type VendorDraft, type VendorLineDraft, type VendorQuote } from "./types";
+import { type CurtainDraft, type CustomDraft, type EstimatorProps, type FixtureDraft, type LaborDraft, type LinesetDraft, type MobDraft, type PipeDraft, type SpecItem, type SpecMob, type SpecSection, type StripDraft, type TrackDraft, type TravelLite, type VendorDraft, type VendorLineDraft, type VendorQuote } from "./types";
 import { sectionFreightDefault, applyAutoFreight } from "./freight-default";
 import { fixtureBomLine } from "./fixture-bom";
 import { applyAutoTrips as applyAutoTripsToMobs, applyLocalTrip, applyMobType, applyTravelTripTo, defaultLaborMobs, disciplineForSystemTitle, laborMob, roundTripMiles, typeMobMiles, setRouteMiles } from "./labor-defaults";
@@ -47,7 +47,7 @@ import { parseMoney, type ImportedMaterial } from "./material-csv";
 import { partsListSkus, reviewSheetModel, type PartInfo } from "./parts-csv";
 import { downloadReviewSheet } from "./review-sheet-xlsx";
 import { fileStem } from "../design/export";
-import { curtainPipeDraft, curtainPipePrefill, followCurtainPipePrefill, freshLinesetDraft, freshPipeDraft, linesetConfigFromDraft, linesetDraftFromConfig, linesetLine, pipeConfigFromDraft, pipeDraftFromConfig, pipeLine, riggingCatalog, type CurtainPipePrefill } from "./rigging-bom";
+import { curtainPipeDraft, curtainPipePrefill, followCurtainPipePrefill, freshLinesetDraft, freshPipeDraft, freshStripDraft, linesetConfigFromDraft, linesetDraftFromConfig, linesetLine, pipeConfigFromDraft, pipeDraftFromConfig, pipeLine, riggingCatalog, stripConfigFromDraft, stripDraftFromConfig, stripLine, type CurtainPipePrefill } from "./rigging-bom";
 import { curtainTrackDraft, curtainTrackPrefill, followCurtainPrefill, freshTrackDraft, replaceTrackLine, trackConfigFromDraft, trackDraftFromConfig, trackLine, type CurtainTrackPrefill } from "./track-bom";
 import { customDraftFromLine, isCustomLineEditable, costUntouched, saveCustomEdit, sellUntouched } from "./custom-part-edit";
 import { applyCurtainEdit, curtainDraftFromLine, curtainDraftValid, curtainItem } from "./curtain-line";
@@ -210,7 +210,7 @@ export const INSTALL_TIMEFRAMES = ["ASAP", "Under 1 month", "1–3 months", "3�
 
 export function useEstimatorState(props: EstimatorProps) {
   const {
-    initial, pipelines, fabrics, curtainSewingPct, trackSeries, trackParts, pipeTypes, linesetTypes, riggingParts, laborRates, fixtureRates,
+    initial, pipelines, fabrics, curtainSewingPct, trackSeries, trackParts, pipeTypes, linesetTypes, stripTypes, riggingParts, laborRates, fixtureRates,
     fixtureAssemblies, vendors, blobUploads, customers, travel, next: initialNext, people,
     assumptionLibrary, freightRule, canCreate,
     viewerName, viewerCanApprove, canWriteNarrativeLibrary, narrativeIntros, notIncludedDefault, peopleSentOnce = false, bonusRates,
@@ -657,6 +657,7 @@ export function useEstimatorState(props: EstimatorProps) {
   const trackFor = openFor("track");
   const pipeFor = openFor("pipe");
   const linesetFor = openFor("lineset");
+  const stripFor = openFor("strip");
   const [customDraft, setCustomDraft] = useState<CustomDraft>(freshCustom);
   // #302: why the last "Add custom part" didn't add, and the in-flight guard.
   const [customError, setCustomError] = useState("");
@@ -711,6 +712,10 @@ export function useEstimatorState(props: EstimatorProps) {
   const [linesetDraft, setLinesetDraft] = useState<LinesetDraft>(() => freshLinesetDraft(linesetTypes));
   const linesetEditRef = useRef<(TrackEdit & { draft: LinesetDraft }) | null>(null);
   const [linesetEdit, setLinesetEdit] = useState<TrackEdit | null>(null);
+  /* #385: the connector strip form, the same way. */
+  const [stripDraft, setStripDraft] = useState<StripDraft>(() => freshStripDraft(stripTypes));
+  const stripEditRef = useRef<(TrackEdit & { draft: StripDraft }) | null>(null);
+  const [stripEdit, setStripEdit] = useState<TrackEdit | null>(null);
   /* #292: Edit curtain — the same close-then-seed dance as the track edit. */
   const curtainEditRef = useRef<{ lineId: number; draft: CurtainDraft; linkedTrack: string | null } | null>(null);
   const [curtainEdit, setCurtainEdit] = useState<{ lineId: number; linkedTrack: string | null } | null>(null);
@@ -793,8 +798,8 @@ export function useEstimatorState(props: EstimatorProps) {
      below snapshots the COMMITTED draft (so a seed set in the same click is in it). The hand-off's fill re-bases the
      stored baseline instead (rebaseDraft). confirmDiscardInput compares at close; Add / Save never asks. */
   const modalDrafts = useMemo<Record<ModalInputKind, unknown>>(
-    () => ({ curtain: { draft: curtainDraft, track: curtainTrack, pipe: curtainPipe }, track: trackDraft, pipe: pipeDraft, lineset: linesetDraft, fixture: fixtureDraft, labor: laborDraft, vendor: vendorDraft }),
-    [curtainDraft, curtainTrack, curtainPipe, trackDraft, pipeDraft, linesetDraft, fixtureDraft, laborDraft, vendorDraft]
+    () => ({ curtain: { draft: curtainDraft, track: curtainTrack, pipe: curtainPipe }, track: trackDraft, pipe: pipeDraft, lineset: linesetDraft, strip: stripDraft, fixture: fixtureDraft, labor: laborDraft, vendor: vendorDraft }),
+    [curtainDraft, curtainTrack, curtainPipe, trackDraft, pipeDraft, linesetDraft, stripDraft, fixtureDraft, laborDraft, vendorDraft]
   );
   /** Per pop-up: the clean draft's stableDraftJson, or null while pending (snapshotted after the next commit). */
   const draftBaselineRef = useRef<Partial<Record<ModalInputKind, string | null>>>({});
@@ -2599,6 +2604,10 @@ export function useEstimatorState(props: EstimatorProps) {
       linesetEditRef.current = null;
       setLinesetEdit(null);
       setLinesetDraft(freshLinesetDraft(linesetTypes));
+    } else if (kind === "strip") {
+      stripEditRef.current = null;
+      setStripEdit(null);
+      setStripDraft(freshStripDraft(stripTypes));
     } else if (kind === "fixture") setFixtureDraft(freshFixture());
     else if (kind === "vendor") {
       // #144: an abandoned edit must not seed the next "+ Vendor quote".
@@ -2647,6 +2656,11 @@ export function useEstimatorState(props: EstimatorProps) {
       linesetEditRef.current = null;
       setLinesetEdit(edit ? { lineId: edit.lineId, readOnly: edit.readOnly } : null);
       setLinesetDraft(edit ? edit.draft : freshLinesetDraft(linesetTypes));
+    } else if (kind === "strip") {
+      const edit = stripEditRef.current;
+      stripEditRef.current = null;
+      setStripEdit(edit ? { lineId: edit.lineId, readOnly: edit.readOnly } : null);
+      setStripDraft(edit ? edit.draft : freshStripDraft(stripTypes));
     } else if (kind === "vendor") {
       /* #144: the pending edit seed, consumed and CLEARED here so it applies to
          exactly one open. With none set — or a record since deleted — this is
@@ -2820,6 +2834,9 @@ export function useEstimatorState(props: EstimatorProps) {
     } else if (cfg.kind === "lineset") {
       linesetEditRef.current = { lineId, draft: linesetDraftFromConfig(cfg), readOnly: linesetTypes.some((t) => t.id === cfg.typeId) ? null : saved };
       openInputMethod("lineset", secId);
+    } else if (cfg.kind === "strip") {
+      stripEditRef.current = { lineId, draft: stripDraftFromConfig(cfg), readOnly: stripTypes.some((t) => t.id === cfg.typeId) ? null : saved };
+      openInputMethod("strip", secId);
     }
   };
 
@@ -2876,6 +2893,18 @@ export function useEstimatorState(props: EstimatorProps) {
     const res = linesetLine(config, linesetTypes.find((t) => t.id === config.typeId), riggingCat, tierMargin);
     if (!res.ok) return;
     const lineId = linesetEdit?.lineId;
+    if (lineId != null) setSections((ss) => ss.map((s) => (s.id === secId ? replaceTrackLine(s, lineId, res.item) : s)));
+    else pushItems(secId, [{ ...res.item, id: nextId() }]);
+    closeInput();
+  };
+
+  /** #385: Add connector strip pushes one line; Update replaces the line in place, as the pipe does. */
+  const addStrip = (secId: string) => {
+    if (stripEdit?.readOnly) return;
+    const config = stripConfigFromDraft(stripDraft);
+    const res = stripLine(config, stripTypes.find((t) => t.id === config.typeId), riggingCat, tierMargin);
+    if (!res.ok) return;
+    const lineId = stripEdit?.lineId;
     if (lineId != null) setSections((ss) => ss.map((s) => (s.id === secId ? replaceTrackLine(s, lineId, res.item) : s)));
     else pushItems(secId, [{ ...res.item, id: nextId() }]);
     closeInput();
@@ -3461,6 +3490,7 @@ export function useEstimatorState(props: EstimatorProps) {
   const trackSec = sections.find((s) => s.id === trackFor);
   const pipeSec = sections.find((s) => s.id === pipeFor);
   const linesetSec = sections.find((s) => s.id === linesetFor);
+  const stripSec = sections.find((s) => s.id === stripFor);
   /** The stored quote the vendor form is editing, if it is editing one (#144). */
   const vendorEditingRec = vendorQuotes.find((v) => v.id === vendorDraft.id);
   /**
@@ -3506,6 +3536,7 @@ export function useEstimatorState(props: EstimatorProps) {
     addTrack,
     addPipe,
     addLineset,
+    addStrip,
     addVendorLine,
     applyAutoMiles,
     applySync,
@@ -3759,6 +3790,12 @@ export function useEstimatorState(props: EstimatorProps) {
     linesetFor,
     linesetSec,
     linesetTypes,
+    stripDraft,
+    setStripDraft,
+    stripEdit,
+    stripFor,
+    stripSec,
+    stripTypes,
     riggingCat,
     trackDraft,
     trackEdit,
