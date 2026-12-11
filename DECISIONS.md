@@ -14139,3 +14139,47 @@ A #366 project discount lowers Peak's cost on a SKU and never the sell, so there
 - A save keeps `taxScope` only when valid and the system's group carries a sales tax % (`settleTaxScopes`).
 - A system leaving the estimate (Move / Copy to another estimate, Load system, the system library) drops it with its group (`withoutGroupMeta`). Moving lines to another estimate lands them in a new ungrouped system, so it carries none.
 - Default taken: changing Tax covers does not clear a system's Built mark (it is group meta, like a move between groups).
+
+## D1362. Strip prices come from catalog parts (#385, 2026-12-10)
+
+Jeff, 2026-12-10. The per-foot part, each connector and the bracket are catalog parts, so the ETC price sync keeps connector strips current. Nothing in a strip type carries a dollar figure.
+
+## D1363. The strip builder is used in Assemblies and on the estimate (#385, 2026-12-10)
+
+Design → Assemblies saves a strip for reuse; **+ Configure connector strip** on an Estimator system prices one in place. Both use the same pure quantity and pricing rules, and the assembly's cost equals the estimate line's (a harness parity check).
+
+## D1364. Brackets follow length; circuits only name the strip (#385, 2026-12-10)
+
+Brackets = `ceil(length ÷ spacing) + 1`, the pipe-clamp rule, with the spacing from the type unless typed (1–40 ft). A circuit count (blank or 1–200) prints in the name only and never prices; more circuits than connectors warns.
+
+## D1365. Strip types live in Estimating Rules (#385, 2026-12-10)
+
+Estimating Rules → Connector strip types (blob `connector_strip_types`, `src/lib/stores/rigging-types.ts`): per-foot part, up to 30 connectors, bracket, spacing, Active. Active needs every part live in the catalog.
+
+## D1366. A saved strip is a Hardware assembly with a `strip` config (#385, 2026-12-10)
+
+Not a fifth assembly kind. `FixtureRecord.strip` rides on kind `hardware`; saving without it drops it (Convert to plain Hardware). Pricing, the list and the estimator's assembly readers need no change.
+
+## D1367. The server re-derives a saved strip's parts and refuses dead ones (#385, 2026-12-10)
+
+`saveFixtureAction` replaces `parts` with the derived list on every save. It refuses an inactive or deleted type, and a derived part that is no longer in the catalog (named, pointing at Estimating Rules → Connector strip types). Plain Hardware keeps today's rule: a missing part does not block.
+
+## D1368. Whole feet only; the three parts must differ (#385, 2026-12-10)
+
+Length is a whole number of feet, 1–200, and the per-foot part's quantity equals it. The per-foot part, each connector and the bracket must be different parts, because a Hardware assembly allows one line per SKU; a type can't be Active otherwise.
+
+## D1369. A saved strip is always one strip (#385, 2026-12-10)
+
+The saved `strip.qty` is forced to 1. Quantity belongs to the estimate line, where it multiplies every row.
+
+## D1370. A saved strip does not follow later edits to its type (#385, 2026-12-10)
+
+Known limit: a type edit (new bracket part, spacing, mapped part) reaches a saved strip only when it is opened and saved again. Catalog renames do follow (`strip.connectorSku` and a strip line's `rigging.connectorSku`). A "parts out of date" hint is an open follow-up.
+
+## D1371. Rollback: roll forward (#385, 2026-12-10)
+
+No migration. An older build shows a strip estimate line with a PIPE badge and opens it read-only in the lineset pop-up, and editing a strip assembly in an older build's plain Hardware form leaves a stale `strip` config behind. Roll forward rather than back.
+
+## D1372. Default name follows edits until typed over (#385, 2026-12-10)
+
+A new strip's name tracks its inputs; an existing one stops following only when its saved name differs from the default for its own stored inputs (`stripNameIsCustom`).

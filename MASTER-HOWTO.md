@@ -875,3 +875,15 @@ The customer sees one line. The parts are on the Review spreadsheet. If you dele
 
 The same job shows less cable here than in Quick Design, which still uses 2 × grid + width.
 
+## 14. Connector strips (#385, D1362–D1372)
+
+**Set up**
+
+1. Make sure ETC's per-foot strip, each connector and the hanging bracket exist as catalog parts (add any the price sync didn't bring in).
+2. Go to General → Estimating Rules → **Connector strip types** → **+ New strip type**. Name it, map the per-foot part, add each connector (a label is optional) and the bracket, set the bracket spacing in feet, tick **Active** and save. The three roles must be different parts.
+
+**Use**
+
+- **+ Configure connector strip** on any system: pick the type and connector, enter the length (whole feet), the number of connectors and the quantity. Circuits is optional and only appears in the name. Brackets are length ÷ spacing, rounded up, plus one.
+- **Design → Assemblies → + New connector strip** saves one for reuse as a Hardware assembly. Edit it there; if its type is later switched off or deleted it opens read-only with **Convert to plain Hardware**.
+- A saved strip keeps the parts it had when saved. After you edit a strip type, open and save the strip again to pick up the change.

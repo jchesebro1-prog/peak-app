@@ -120,8 +120,9 @@ ETC's "list price" formula is the same sum taken at list; we price from our cost
 | `src/lib/catalog-rename/` | the new blob in the rename steps |
 | `scripts/test-rigging-config.ts` (or the #373 harness file) | checks below |
 
-No migration, no env vars. Rollback is safe: an older build reads a strip assembly as plain Hardware and ignores
-`rigging.kind: "strip"` lines' reopen (they stay priced lot lines).
+No migration, no env vars. Roll forward, don't roll back: an older build shows a strip estimate line with a PIPE
+badge and opens it read-only in the lineset pop-up, and editing a strip assembly in an older build's plain Hardware
+form leaves a stale `strip` config behind.
 
 ## Checks
 

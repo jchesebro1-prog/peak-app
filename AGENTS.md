@@ -152,6 +152,15 @@ Account from the user menu. Everything below exists in the code today.
   track (`src/lib/track-engine.ts`, `track-path/`), pipe and lineset
   (`src/lib/rigging-config/`), fixture assemblies, labor, vendor quotes
   (`src/lib/vendor-quotes/`).
+- **Connector strips** (#385, D1362–D1372): a fourth configurator on a system,
+  **+ Configure connector strip**, and a builder at Design → Assemblies. Pure
+  rules in `src/lib/rigging-config/connector-strip.ts` (quantities, default
+  name) and `strip-assembly.ts` (saved-strip parts, the server's checks);
+  types are the `connector_strip_types` blob (Estimating Rules → Connector
+  strip types). An estimate line is a lot (`STR-` SKU, `rigging.kind: "strip"`);
+  a saved strip is a Hardware assembly with a `strip` config, and
+  `saveFixtureAction` re-derives its parts on every save. Prices come only from
+  catalog parts; brackets are `ceil(length ÷ spacing) + 1`.
 - **Configure labor's rates live in Estimating Rules → Install labor** (#380):
   settings blob `install_labor_rates`, keyed by rate SKU (`RIG-LBR`, `TVL-MIL`…),
   read through `getInstallLaborRates()` in `src/lib/stores/pricing.ts`; the SKU

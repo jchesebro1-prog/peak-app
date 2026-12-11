@@ -13165,3 +13165,18 @@ Jeff, Dec 10: a sales tax % and a bond % set per system group, each showing as i
 - On the package page, the "choose scopes" picker prices each scope with its own tax and bond, so picking every scope adds up to the Total. The scope cards above it show the price before tax.
 - An approval given under a review limit (auto-approved) is not re-asked when a percentage changes, because the value it is judged on does not move.
 - Not built: tax by state, tax-exempt customers, portal quotes, flame / repair / inspection quotes.
+
+## 385. Connector strip configurator + builder — DONE 2026-12-10 on `feat/connector-strip` (D1362–D1372)
+
+Jeff, Dec 10: a connector strip (ETC 9900 Series style) should price from a length, a connector and a count, both on an estimate and as a saved assembly. Spec `docs/superpowers/specs/2026-12-10-connector-strip-builder-design.md`.
+
+- **Built:** Estimating Rules gains **Connector strip types**; every system on Build gains **+ Configure connector strip** (one lot line, `STR-` SKU, STRIP badge); Design → Assemblies gains a strip builder that saves a Hardware assembly carrying its `strip` inputs. Parts price from the catalog at the tier markup; brackets are `ceil(length ÷ spacing) + 1`; circuits name the strip only. The server re-derives a saved strip's parts on every save and refuses an inactive type or a part gone from the catalog. Catalog renames follow the strip's connector on assemblies and estimate lines.
+- **Rollback:** no migration. An older build shows a strip estimate line with a PIPE badge and opens it read-only in the lineset pop-up, and editing a strip assembly in an older build's plain Hardware form leaves a stale strip config, so roll forward.
+
+**Gates (2026-12-10, final code):** `tsc` exit 0. `eslint .` exit 1 on 43 errors that are not in this branch's files (41 in `scripts/test-review-and-spec.ts`, 2 in `scripts/test-oct15-batch4.ts`, 2 in `src/lib/stores/quotes.ts`); eslint on every file this branch changed: 0 errors, 16 warnings. `test:specs` exit 0, ALL PASSED (10,857 PASS lines, 0 FAIL, 66 of them `#385`), plus the markup-settings and 74 install-labor checks. `scripts/test-rigging-config.ts` 168 PASS / 0 FAIL. `test:smoke` exit 0, ALL PASSED, 0 FAIL, one full run (the script has no slice option; 33 GB free at the start, down to 14 GB mid-run, no ENOSPC). `AUTH_SECRET=dummy next build` exit 0. Not checked in a browser.
+
+**Remaining (Jeff):**
+- Confirm ETC's per-foot and connector rows exist as catalog parts in production; add any the price sync didn't bring in.
+- Create the 9900 Series type, map the parts, set the bracket and spacing, make it Active.
+- Build one strip in Assemblies and one on an estimate and compare with ETC's price sheet.
+- Open follow-up: a "parts out of date" hint on saved strips after their type is edited (D1370).
