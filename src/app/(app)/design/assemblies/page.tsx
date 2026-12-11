@@ -9,6 +9,8 @@ import { loadPartDocsState } from "@/lib/part-docs/load";
 import { fixturePairs, memberCoverageFor } from "@/lib/part-docs/assembly-graph";
 import { rackFactsOrUndefined } from "@/lib/rack/part-facts";
 import { getRackDefaults } from "@/lib/stores/rack-defaults";
+import { listStripTypes } from "@/lib/stores/rigging-types";
+import { stripTypeSkus } from "@/lib/rigging-config/types";
 import FixtureBuilder from "./fixture-builder";
 import type { PartHit } from "./fixture-form";
 
@@ -31,14 +33,15 @@ export default async function AssemblyBuilderPage({
   await requireUser();
   const sp = await searchParams;
   if (sp.tab !== undefined) redirect("/design/assemblies");
-  const [settings, fixtures, rackDefaults] = await Promise.all([getSettings(), listFixtures(), getRackDefaults()]);
+  const [settings, fixtures, rackDefaults, stripTypes] = await Promise.all([getSettings(), listFixtures(), getRackDefaults(), listStripTypes()]);
   // #210 fix wave 1 (I1): only the parts saved fixtures actually reference —
   // never the whole ~37,400-part catalog. New lines are priced by the
   // pickers' own server search (searchAssemblyPartsAction), which merges its
   // hits into the client's bySku seed below.
   // #296: plus the rack tray's default blank / vent, so their height and name resolve.
   const defaultSkus = [rackDefaults.blankSku, rackDefaults.ventSku].filter((s): s is string => !!s);
-  const skus = [...new Set([...fixtures.flatMap(fixtureSkus), ...defaultSkus])];
+  // #385: plus every part a strip type names, so the strip builder prices its preview.
+  const skus = [...new Set([...fixtures.flatMap(fixtureSkus), ...defaultSkus, ...stripTypes.flatMap((t) => stripTypeSkus(t))])];
   const parts = await getCatalogParts(skus);
   // Part documents (#207): each saved line's datasheet coverage.
   const { index } = await loadPartDocsState(parts);
@@ -68,7 +71,7 @@ export default async function AssemblyBuilderPage({
       <p style={{ color: "#8c919c", fontSize: 13, margin: "0 0 16px", maxWidth: 700 }}>
         Fixtures, systems, hardware and racks in one list. Everything prices from the live catalog — a price-list import re-prices them at once.
       </p>
-      <FixtureBuilder initial={fixtures} parts={hits} priceListEffective={settings.priceListEffective || {}} coverage={coverage} rackDefaults={rackDefaults} />
+      <FixtureBuilder initial={fixtures} parts={hits} priceListEffective={settings.priceListEffective || {}} coverage={coverage} rackDefaults={rackDefaults} stripTypes={stripTypes} />
     </div>
   );
 }

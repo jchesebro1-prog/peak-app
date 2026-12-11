@@ -10,6 +10,10 @@ import { totals as rackTotals } from "@/lib/rack/rules";
 import { lookupFromHits, rackRowCounts, rackRowSummary } from "@/lib/rack/sidebar";
 import type { RackDefaults } from "@/lib/rack/defaults";
 import { ConfirmButton } from "@/components/confirm-button";
+import { STRIP_TYPES_HOME, STRIP_TYPES_HREF, stripTypeSkus, type StripType } from "@/lib/rigging-config/types";
+import { riggingCatalog } from "@/app/(app)/estimator/rigging-bom";
+import type { TrackPart } from "@/app/(app)/estimator/types";
+import StripBuilder from "./strip-builder";
 import { deleteFixtureAction, saveFixtureAction, saveRackDefaultsAction } from "./actions";
 import FixtureForm, { NO_RACK_DEFAULTS, draftFromRecord, draftResolvable, draftToInput, emptyDraft, money, pricesNote, type Draft, type PartHit } from "./fixture-form";
 
@@ -23,7 +27,7 @@ const REVIEW_TIP = {
 } as const;
 
 /** #210 — the one Assemblies list (fixtures + systems) and its form. */
-export default function FixtureBuilder({ initial, parts: seed, priceListEffective, coverage, rackDefaults = NO_RACK_DEFAULTS }: {
+export default function FixtureBuilder({ initial, parts: seed, priceListEffective, coverage, rackDefaults = NO_RACK_DEFAULTS, stripTypes = [] }: {
   initial: FixtureRecord[];
   /** The server's priced seed — every part currently referenced by a saved
    *  fixture (I1, fix wave 1), never the whole catalog. Grown locally below
@@ -34,12 +38,16 @@ export default function FixtureBuilder({ initial, parts: seed, priceListEffectiv
   coverage: Record<string, MemberCoverage>;
   /** #296 (D579) — the rack tray's default blank / vent SKUs. */
   rackDefaults?: RackDefaults;
+  /** #385 — the connector strip types (Estimating Rules); their parts ride in `parts`. */
+  stripTypes?: StripType[];
 }) {
   const router = useRouter();
   const [draft, setDraft] = useState<Draft | null>(null);
   // JSON snapshot of `draft` as loaded (new/edit), for the M5 dirty check —
   // null whenever no draft is open or nothing has diverged from it yet.
   const [draftOrigin, setDraftOrigin] = useState<string | null>(null);
+  // #385: the connector strip builder — `rec` null is a new strip. Mutually exclusive with `draft`.
+  const [stripEdit, setStripEdit] = useState<{ rec: FixtureRecord | null } | null>(null);
   const [choosing, setChoosing] = useState(false);
   const [filter, setFilter] = useState<Filter>("all");
   const [busy, setBusy] = useState(false);
@@ -71,6 +79,15 @@ export default function FixtureBuilder({ initial, parts: seed, priceListEffectiv
   });
 
   const bySku = useMemo(() => toSkuMap(parts), [parts]);
+  const stripCatalog = useMemo(() => {
+    const out: Record<string, TrackPart> = {};
+    for (const sku of new Set(stripTypes.flatMap((t) => stripTypeSkus(t)))) {
+      const p = bySku.get(sku);
+      if (p) out[sku] = { sku: p.sku, desc: p.desc || "", cost: Number(p.cost) || 0, list: Number(p.list) || 0, unit: p.unit || "ea", mfr: p.mfr || "" };
+    }
+    return riggingCatalog(out, []);
+  }, [stripTypes, bySku]);
+  const hasActiveStripType = stripTypes.some((t) => t.active);
   const rackLookup = useMemo(() => lookupFromHits(bySku), [bySku]);
   const settings = useMemo(() => ({ priceListEffective }), [priceListEffective]);
   const rows = useMemo(
@@ -105,8 +122,16 @@ export default function FixtureBuilder({ initial, parts: seed, priceListEffectiv
     return () => window.removeEventListener("beforeunload", onBeforeUnload);
   }, [dirty]);
 
+  const startStrip = () => {
+    setChoosing(false);
+    setError(null);
+    setDraft(null);
+    setDraftOrigin(null);
+    setStripEdit({ rec: null });
+  };
   const start = (kind: FixtureKind) => {
     setChoosing(false);
+    setStripEdit(null);
     setError(null);
     const next = emptyDraft(kind);
     setFormKey((k) => k + 1);
@@ -116,6 +141,14 @@ export default function FixtureBuilder({ initial, parts: seed, priceListEffectiv
   const edit = (rec: FixtureRecord) => {
     setChoosing(false);
     setError(null);
+    if (rec.kind === "hardware" && rec.strip) {
+      setDraft(null);
+      setDraftOrigin(null);
+      setStripEdit({ rec });
+      window.scrollTo({ top: 0, behavior: "smooth" });
+      return;
+    }
+    setStripEdit(null);
     const next = draftFromRecord(rec);
     setFormKey((k) => k + 1);
     setDraft(next);
@@ -165,12 +198,20 @@ export default function FixtureBuilder({ initial, parts: seed, priceListEffectiv
             </button>
           ))}
         </div>
-        {!draft && (choosing ? (
+        {!draft && !stripEdit && (choosing ? (
           <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
             <span style={{ fontSize: 12.5, color: "#737985" }}>New assembly:</span>
             <button type="button" className="pk-btn-outline" onClick={() => start("fixture")}>Fixture</button>
             <button type="button" className="pk-btn-outline" onClick={() => start("system")}>System</button>
             <button type="button" className="pk-btn-outline" onClick={() => start("hardware")}>Hardware</button>
+            {hasActiveStripType
+              ? <button type="button" className="pk-btn-outline" onClick={startStrip}>Connector strip</button>
+              : (
+                <span title={`Set up a strip type in ${STRIP_TYPES_HOME}`} style={{ display: "inline-flex", gap: 6, alignItems: "center" }}>
+                  <button type="button" className="pk-btn-outline" disabled>Connector strip</button>
+                  <Link href={STRIP_TYPES_HREF} style={{ fontSize: 11.5, color: "var(--accent)" }}>Set up a strip type</Link>
+                </span>
+              )}
             <button type="button" className="pk-btn-outline" onClick={() => start("rack")}>Rack</button>
             <button type="button" onClick={() => setChoosing(false)} style={{ border: 0, background: "transparent", color: "#8c919c", cursor: "pointer", fontSize: 12 }}>Cancel</button>
           </div>
@@ -178,6 +219,17 @@ export default function FixtureBuilder({ initial, parts: seed, priceListEffectiv
           <button type="button" className="pk-btn-accent" onClick={() => setChoosing(true)}>+ New assembly</button>
         ))}
       </div>
+
+      {stripEdit && (
+        <StripBuilder
+          key={stripEdit.rec?.id ?? "new"}
+          rec={stripEdit.rec}
+          types={stripTypes}
+          catalog={stripCatalog}
+          onDone={() => { setStripEdit(null); router.refresh(); }}
+          onCancel={() => setStripEdit(null)}
+        />
+      )}
 
       {draft && live && (
         <FixtureForm
@@ -222,7 +274,7 @@ export default function FixtureBuilder({ initial, parts: seed, priceListEffectiv
                     <div style={{ display: "flex", gap: 8, alignItems: "baseline", flexWrap: "wrap" }}>
                       <span style={{ fontSize: 13.5, fontWeight: 700 }}>{rec.label}</span>
                       <span style={{ fontSize: 10.5, fontWeight: 700, letterSpacing: ".04em", textTransform: "uppercase", color: "#737985", background: "#f2f4f7", borderRadius: 999, padding: "2px 8px" }}>
-                        {rec.kind === "system" ? `System · ${rec.scope || "—"}` : rec.kind === "rack" ? `Rack · ${rec.scope || "—"}` : rec.kind === "hardware" ? "Hardware" : "Fixture"}
+                        {rec.kind === "system" ? `System · ${rec.scope || "—"}` : rec.kind === "rack" ? `Rack · ${rec.scope || "—"}` : rec.kind === "hardware" ? (rec.strip ? "Hardware · Connector strip" : "Hardware") : "Fixture"}
                       </span>
                       {rec.needsReview && (
                         <span title={rec.kind === "rack" ? REVIEW_TIP.rack : REVIEW_TIP.other} style={{ fontSize: 10.5, fontWeight: 700, color: "#8a6d1f", background: "#fbf3dc", borderRadius: 999, padding: "2px 8px" }}>

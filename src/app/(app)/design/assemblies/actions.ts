@@ -6,6 +6,8 @@ import { can } from "@/lib/team";
 import { getSettings } from "@/lib/settings";
 import { getMany as getCatalogParts } from "@/lib/stores/catalog";
 import { clampPickerLimit, fixtureSkus, resolveFixture, sanitizeFixtureInput, type FixtureInput } from "@/lib/fixture-assemblies";
+import { listStripTypes } from "@/lib/stores/rigging-types";
+import { applyStripToInput } from "@/lib/rigging-config/strip-assembly";
 import { createFixture, getFixture, removeFixture, updateFixture } from "@/lib/stores/fixtures";
 import { fixturePairs, fixtureRef } from "@/lib/part-docs/assembly-graph";
 import { setOwnDatasheet, syncAccessoryLinks } from "@/lib/stores/part-accessory-links";
@@ -63,8 +65,15 @@ export async function searchAssemblyPartsAction(query: string, limit = 40): Prom
  * accessory links (scope `fixture:<id>`); a system's or hardware
  * assembly's scope is emptied (fixturePairs returns none for either).
  */
-export async function saveFixtureAction(input: FixtureInput): Promise<{ ok: true; id: string } | { ok: false; error: string }> {
+export async function saveFixtureAction(rawInput: FixtureInput): Promise<{ ok: true; id: string } | { ok: false; error: string }> {
   const user = await requireUser();
+  // #385: a connector strip's parts are always re-derived from its inputs here.
+  let input = rawInput;
+  if (rawInput?.kind === "hardware" && rawInput.strip != null) {
+    const applied = applyStripToInput(rawInput, await listStripTypes());
+    if (!applied.ok) return applied;
+    input = applied.input;
+  }
   const clean = sanitizeFixtureInput(input);
   if (!clean.ok) return clean;
   const id = input?.id ? String(input.id) : null;

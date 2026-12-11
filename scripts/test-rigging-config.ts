@@ -12,8 +12,9 @@ import { linesetTypeInputError, pipeTypeInputError } from "../src/lib/rigging-co
 import { sellAt } from "../src/lib/markup";
 import { defaultLinesPerSet, linesetQuantities } from "../src/lib/rigging-config/lineset";
 import { isConfiguredLine } from "../src/lib/rigging-config/line";
-import { rewriteLinesetTypes, rewritePipeTypes, rewriteStripTypes } from "../src/lib/catalog-rename/rewrite";
-import type { ResolvedFixtureAssembly } from "../src/lib/fixture-assemblies";
+import { rewriteLinesetTypes, rewritePipeTypes, rewriteStripTypes, rewriteSubassembly } from "../src/lib/catalog-rename/rewrite";
+import { sanitizeFixtureInput, type ResolvedFixtureAssembly } from "../src/lib/fixture-assemblies";
+import { applyStripToInput, stripAssemblyParts } from "../src/lib/rigging-config/strip-assembly";
 import type { SpecItem, SpecSection } from "../src/app/(app)/estimator/types";
 import { repriceForTier } from "../src/app/(app)/estimator/tier-reprice";
 import { copySectionForTarget } from "../src/app/(app)/estimator/copy-system";
@@ -178,6 +179,19 @@ export async function riggingDbChecks(ok: Ok) {
   }
   const sNoSp = await saveStripType({ ...sBase, name: "No spacing", bracketSpacingFt: 0 }, "t");
   ok(!sNoSp.ok && sNoSp.error === "Enter a bracket spacing.", "#385 store: a zero spacing is refused");
+  // #385 saved strips: a record saved without `strip` drops it.
+  const { createFixture, updateFixture, getFixture } = await import("../src/lib/stores/fixtures");
+  const snap = { cost: 0, price: 0, pricedAt: null };
+  const withStrip = sanitizeFixtureInput({ kind: "hardware", label: "Strip A", parts: [{ sku: "A", qty: 1 }], strip: { typeId: "t", connectorSku: "C", lengthFt: 10, connectors: 5, qty: 1 } });
+  if (withStrip.ok) {
+    const rec = await createFixture(withStrip.value, "t", snap);
+    ok((await getFixture(rec.id))?.strip?.connectorSku === "C", "#385 store: a hardware record keeps its strip on read");
+    const plain = sanitizeFixtureInput({ kind: "hardware", label: "Strip A", parts: [{ sku: "A", qty: 1 }] });
+    if (plain.ok) {
+      await updateFixture(rec, plain.value, "t", snap);
+      ok(!("strip" in ((await getFixture(rec.id)) as object)), "#385 store: saving without a strip drops it (Convert to plain Hardware)");
+    }
+  } else ok(false, "#385 store: strip fixture input sanitizes");
   const noAllow = await saveLinesetType({ name: "No allowance" }, "t");
   ok(!noAllow.ok && noAllow.error === "Enter a cable allowance of 0 or more.", "#373 store: a blank allowance is refused, not defaulted");
 }
@@ -378,7 +392,32 @@ function stripPricingChecks(ok: Ok) {
   ok(moved.price === sl.item.cost * 1.25 && moved.rigging?.kind === "strip", "#385 tier re-price: a strip line moves to the new seed");
   const copied = copySectionForTarget(sec, { newSectionId: "n", catalog: new Map([["STRIP-FT", { sku: "STRIP-FT", cost: 10, list: 0 }]]), fixtures: new Map(), sourceTierMargin: 0.5, targetTierMargin: 0.5 }).section.items[0];
   ok(copied.rigging?.kind === "strip" && copied.price === sl.item.cost * 1.5, "#385 Copy system: the strip config travels and the sell follows the seed");
+  stripAssemblyChecks(ok, STRIP, cfg, SPARTS, SCAT);
   ok(!isAssemblyLine(line) && !bomModelEligible({ ...line, components: [] }) && !isCustomLineEditable({ ...line, custom: true }), "#385 readers: a strip line reads as a configured line");
+}
+
+function stripAssemblyChecks(ok: Ok, STRIP: StripType, cfg: StripConfig, SPARTS: Record<string, { cost: number }>, SCAT: ReturnType<typeof riggingCatalog>) {
+  const sap = stripAssemblyParts({ typeId: "etc-9900", lengthFt: 40, connectorSku: "CON-L520", connectors: 20, qty: 5 }, STRIP);
+  ok(sap.ok && sap.parts.map((p) => `${p.sku}:${p.qty}`).join() === "STRIP-FT:40,CON-L520:20,BRKT:9", "#385 assembly: parts for ONE strip whatever qty says");
+  ok(sap.ok && sap.parts.reduce((s, p) => s + p.qty * SPARTS[p.sku].cost, 0) === stripBom({ ...cfg }, STRIP, SCAT, 0.5).cost, "#385 parity: the assembly's cost equals the estimate line's");
+  ok(!stripAssemblyParts({ ...cfg, connectorSku: "NOPE" }, STRIP).ok, "#385 assembly: a bad config has no parts");
+  ok(!stripAssemblyParts(cfg, { ...STRIP, bracketSku: undefined }).ok, "#385 assembly: an unmapped bracket has no parts");
+  const cleanHw = sanitizeFixtureInput({ kind: "hardware", label: "S", parts: [{ sku: "A", qty: 1 }], strip: { ...cfg, qty: 7 } });
+  ok(cleanHw.ok && cleanHw.value.strip?.qty === 1 && cleanHw.value.strip.lengthFt === 40, "#385 assembly: a hardware record keeps its strip inputs at quantity 1");
+  ok((() => { const c = sanitizeFixtureInput({ kind: "system", scope: "Lighting", label: "S", parts: [{ sku: "A", qty: 1 }], strip: { ...cfg } }); return c.ok && !("strip" in c.value); })(), "#385 assembly: only hardware carries a strip");
+  ok((() => { const c = sanitizeFixtureInput({ kind: "hardware", label: "S", parts: [{ sku: "A", qty: 1 }] }); return c.ok && !("strip" in c.value); })(), "#385 assembly: plain hardware has no strip key");
+  const tampered = applyStripToInput({ kind: "hardware", label: "S", strip: { ...cfg }, parts: [{ sku: "EVIL", qty: 99 }] }, [STRIP]);
+  ok(tampered.ok && (tampered.input.parts as { sku: string }[]).map((p) => p.sku).join() === "STRIP-FT,CON-L520,BRKT", "#385 assembly: tampered parts are replaced by the derived ones");
+  const gone = applyStripToInput({ kind: "hardware", label: "S", strip: { ...cfg }, parts: [] }, [{ ...STRIP, active: false }]);
+  ok(!gone.ok && gone.error === "This strip's type is no longer active — open it and convert it to plain Hardware.", "#385 assembly: an inactive type is refused");
+  ok(!applyStripToInput({ kind: "hardware", strip: { ...cfg }, parts: [] }, []).ok, "#385 assembly: a deleted type is refused");
+  const plainIn = { kind: "hardware", label: "S", parts: [{ sku: "A", qty: 1 }] };
+  const same = applyStripToInput(plainIn, [STRIP]);
+  ok(same.ok && same.input === plainIn, "#385 assembly: input without a strip is returned untouched");
+  const bad = applyStripToInput({ kind: "hardware", strip: { ...cfg, lengthFt: 0 }, parts: [] }, [STRIP]);
+  ok(!bad.ok && bad.error.length > 0, "#385 assembly: an invalid strip config is refused with its first error");
+  const rw = rewriteSubassembly({ id: "SA-1", kind: "hardware", parts: [{ sku: "CON-L520", qty: 20 }], strip: { ...cfg } }, new Map([["CON-L520", "ETC:L520"]])) as { parts: { sku: string }[]; strip: StripConfig } | null;
+  ok(!!rw && rw.parts[0].sku === "ETC:L520" && rw.strip.connectorSku === "ETC:L520" && rw.strip.typeId === "etc-9900", "#385 rename: a saved strip's connector SKU moves with the parts");
 }
 
 export async function riggingConfigChecks(ok: Ok) {

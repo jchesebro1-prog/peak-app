@@ -44,6 +44,8 @@ export function StripFields({
     onSet("typeId", id);
     const next = types.find((t) => t.id === id);
     onSet("connectorSku", next?.connectors[0]?.sku || "");
+    // A spacing typed for one type must not silently override the next type's default.
+    onSet("bracketSpacing", "");
   };
   return (
     <fieldset disabled={disabled} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
@@ -130,7 +132,7 @@ export default function StripModal({
   const price = readOnly ? readOnly.price : bom.price;
   const partsCount = readOnly ? (readOnly.components || []).length : bom.rows.length;
   const errors = readOnly ? [RIGGING_TYPE_GONE] : noTypes || !draft.length.trim() || !draft.connectors.trim() ? [] : bom.errors;
-  const partDesc = (sku: string) => catalog.parts[sku]?.desc;
+  const partDesc = (sku: string) => (Object.prototype.hasOwnProperty.call(catalog.parts, sku) ? catalog.parts[sku]?.desc : undefined);
 
   return (
     <ConfigModal

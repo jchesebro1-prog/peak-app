@@ -253,7 +253,8 @@ const FIXTURE_HEAD_SKUS = ["lightEngineSku", "lensSku"] as const;
 /**
  * A `subassemblies` record (FixtureRecord): `lightEngineSku`, `lensSku`,
  * `lines.<box>[].sku` and `parts[].sku`; for a rack also `rack.placements[].sku`
- * (the RU layout lives under the record's `rack`, not at its top level).
+ * (the RU layout lives under the record's `rack`, not at its top level); and a
+ * saved connector strip's `strip.connectorSku` (#385).
  */
 export function rewriteSubassembly(doc: Record<string, unknown>, m: RenameMap): Record<string, unknown> | null {
   if (!isRec(doc)) return null;
@@ -267,6 +268,11 @@ export function rewriteSubassembly(doc: Record<string, unknown>, m: RenameMap): 
   if (isRec(doc.rack)) {
     const placements = mapObjs(doc.rack.placements, (p) => swapFields(p, ["sku"], m));
     if (placements) patch.rack = { ...doc.rack, placements };
+  }
+  // #385 — a saved connector strip names its connector; it must follow the parts.
+  if (isRec(doc.strip)) {
+    const strip = swapFields(doc.strip, ["connectorSku"], m);
+    if (strip) patch.strip = strip;
   }
   return overlay(doc, patch);
 }

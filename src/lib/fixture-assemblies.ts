@@ -3,6 +3,7 @@ import { effectivePriceDate, type PriceDateSettings } from "./catalog-books";
 import { capGraphemes, INVISIBLE_STRIP } from "./text-caps";
 import { sanitizeRackLayout } from "./rack/layout";
 import type { RackLayout, RackPlacement } from "./rack/types";
+import { sanitizeStripConfig, type StripConfig } from "./rigging-config/types";
 
 export const ASSEMBLY_ROLES = [
   "fixture", "lens", "mount", "accessory", "cable", "power", "data", "lamp", "other",
@@ -267,6 +268,9 @@ export type FixtureRecord = {
   parts?: FixtureLine[];
   /** #296 — rack only: the RU layout. Placed devices live here, never in `parts`. */
   rack?: RackLayout;
+  /** #385 — hardware only: the connector strip inputs this assembly was built
+   *  from (qty always 1). `parts` is always re-derived from it on save. */
+  strip?: StripConfig;
   /** Build-time numbers for the "was $X" badge (price = included sell). */
   snapshot?: { cost: number; price: number; pricedAt: number | null };
   /** Converted from an assembly with no fixture-role member (spec §3). */
@@ -500,6 +504,8 @@ export type FixtureInput = {
   parts?: FixtureLine[];
   /** #296 — rack kind only; cleaned by `sanitizeRackLayout`. */
   rack?: unknown;
+  /** #385 — hardware kind only; cleaned by `sanitizeStripConfig`, qty forced to 1. */
+  strip?: unknown;
 };
 
 /** A sanitized record body — the store adds id, stamps, snapshot. */
@@ -629,7 +635,9 @@ export function sanitizeFixtureInput(input: unknown): { ok: true; value: CleanFi
     if (parts.length > FIXTURE_MAX_LINES) return { ok: false, error: tooManyLines };
     const dup = duplicateSkuError(parts);
     if (dup) return { ok: false, error: dup };
-    return { ok: true, value: { kind, label, description, ...(scope ? { scope } : {}), lightEngineSku: "", lensSku: null, lines, parts } };
+    const stripCfg = kind === "hardware" ? sanitizeStripConfig(i.strip) : null;
+    const strip = stripCfg ? { ...stripCfg, qty: 1 } : undefined;
+    return { ok: true, value: { kind, label, description, ...(scope ? { scope } : {}), lightEngineSku: "", lensSku: null, lines, parts, ...(strip ? { strip } : {}) } };
   }
   const lightEngineSku = text(i.lightEngineSku, 160);
   if (!lightEngineSku) return { ok: false, error: "Pick a light engine from the catalog." };
