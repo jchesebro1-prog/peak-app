@@ -13180,3 +13180,11 @@ Jeff, Dec 10: a connector strip (ETC 9900 Series style) should price from a leng
 - Create the 9900 Series type, map the parts, set the bracket and spacing, make it Active.
 - Build one strip in Assemblies and one on an estimate and compare with ETC's price sheet.
 - Open follow-up: a "parts out of date" hint on saved strips after their type is edited (D1370).
+
+## 386. Alternate toggle locked on a sent estimate; reprice slider label — DONE 2026-12-10 (D1373)
+
+Two loose ends from #384. A group's In total / Alternate toggle could still be changed on a sent estimate, moving the Total while tax and bond were locked; it is now locked until Revise (toggle disabled, hook refuses, the save keeps the stored choice). The "Reprice every line" slider's scale label said 55% on a 0–125 slider; it says 125%.
+
+**Gates (2026-12-10):** `tsc` exit 0. `test:specs` exit 0, 10,861 PASS / 0 FAIL. `next build` pass. `eslint` on the changed files: 0 errors (the 41 `require()` errors in `scripts/test-review-and-spec.ts` are unchanged). `test:smoke` not run (no route or loader changed). Not checked in a browser.
+
+**Jeff:** on a sent estimate with a group, confirm the toggle is greyed and that Revise frees it.

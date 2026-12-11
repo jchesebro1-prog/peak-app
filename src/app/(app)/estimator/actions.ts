@@ -40,7 +40,7 @@ import { get as catalogGet, list as catalogList, mergeUpsert } from "@/lib/store
 import { loadBomModelParts } from "@/lib/estimate-output/bom-models-server";
 import type { BomModelParts } from "@/lib/estimate-output/bom-models";
 import { copySectionForTarget } from "./copy-system";
-import { normalizeSystemOrder, sanitizeGroups, sanitizeSectionGroupMeta, withoutGroupMeta, type SystemGroup } from "@/lib/estimate-groups/groups";
+import { normalizeSystemOrder, sanitizeGroups, sanitizeSectionGroupMeta, withoutGroupMeta, type SystemGroup, keepStoredAlternate } from "@/lib/estimate-groups/groups";
 import { packageDocForSave } from "@/lib/package-doc/save";
 import { sanitizePackageDoc } from "@/lib/package-doc/sanitize";
 import type { PackageDoc } from "@/lib/package-doc/types";
@@ -498,7 +498,9 @@ export async function saveQuoteAction(
         ((prior.spec as { sections?: SpecSection[] } | null | undefined)?.sections || []) as SpecSection[]
       )
     : null;
-  const groups = taxBondKept ? taxBondKept.groups : postedGroups;
+  // #386: the same lock for In total / Alternate — it decides what the Total includes.
+  const groupsRated = taxBondKept ? taxBondKept.groups : postedGroups;
+  const groups = prior && repriceLocked(prior.status) ? keepStoredAlternate(groupsRated, sanitizeGroups((prior.spec as { groups?: unknown } | null | undefined)?.groups)) : groupsRated;
   const taxScopedRaw = taxBondKept ? taxBondKept.sections : sellSanitizedRaw;
   // #375: removal flags settle here — an open estimate takes the posted ones, a sent / won / lost one keeps its stored ones.
   // #384: `taxScope` is kept only when valid and the system's group carries a sales tax % (settleTaxScopes).

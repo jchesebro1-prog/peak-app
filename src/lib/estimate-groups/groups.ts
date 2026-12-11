@@ -227,6 +227,24 @@ export function removeGroup<S extends Grouped>(
   return { sections: normalizeSystemOrder(sections, left), groups: left };
 }
 
+/**
+ * #386: In total / Alternate decides what the customer's Total includes, so a
+ * sent / won / lost estimate keeps each group's stored choice until it is
+ * revised (the #384 tax / bond rule). A group the stored estimate doesn't have
+ * is In total. Pure; returns the same array when nothing differs.
+ */
+export function keepStoredAlternate<G extends { id: string; alternate: boolean }>(groups: G[], storedGroups: ReadonlyArray<{ id: string; alternate?: unknown }>): G[] {
+  const stored = new Map(storedGroups.map((g) => [g.id, g.alternate === true]));
+  let changed = false;
+  const out = groups.map((g) => {
+    const want = stored.get(g.id) ?? false;
+    if (g.alternate === want) return g;
+    changed = true;
+    return { ...g, alternate: want };
+  });
+  return changed ? out : groups;
+}
+
 /** A system leaving this estimate carries neither its group, its built flag, its alternate stamp
  *  nor (#384) its Tax covers choice — that belongs to the group it left. */
 export function withoutGroupMeta<S extends { groupId?: string; built?: boolean; alternate?: true; taxScope?: unknown }>(sec: S): S {

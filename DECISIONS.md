@@ -14183,3 +14183,10 @@ No migration. An older build shows a strip estimate line with a PIPE badge and o
 ## D1372. Default name follows edits until typed over (#385, 2026-12-10)
 
 A new strip's name tracks its inputs; an existing one stops following only when its saved name differs from the default for its own stored inputs (`stripNameIsCustom`).
+
+## D1373. In total / Alternate is locked on a sent estimate (#386, 2026-12-10)
+
+- The choice decides what the customer's Total includes, so it follows the #384 tax / bond lock: on a sent / won / lost estimate both toggles (group heading and rail) are disabled with "Revise the estimate first", the hook refuses, and the save keeps each group's stored choice (`keepStoredAlternate`).
+- Default taken: a group added to a sent estimate is In total until the estimate is revised.
+- Not locked, as before: moving a system between groups and editing lines on a sent estimate (a save never diffs lines; the approval goes stale instead).
+- Also: the "Reprice every line" slider's right-hand scale label read 55% on a 0–125 slider; it now reads 125%.

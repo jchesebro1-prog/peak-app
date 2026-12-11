@@ -9,7 +9,7 @@ import type { SpecItem, SpecSection } from "../src/app/(app)/estimator/types";
 import {
   cleanPct, cleanTaxScope, keepStoredTaxBond, parsePctInput, pctText, sanitizeSectionTaxScope, settleTaxScopes, systemTaxBondRows, taxBondFor, taxBondRows,
 } from "../src/lib/estimate-tax-bond/rules";
-import { normalizeSystemOrder, sanitizeGroups, setGroupTaxBond, withoutGroupMeta, type SystemGroup } from "../src/lib/estimate-groups/groups";
+import { keepStoredAlternate, normalizeSystemOrder, sanitizeGroups, setGroupTaxBond, withoutGroupMeta, type SystemGroup } from "../src/lib/estimate-groups/groups";
 import {
   preTaxTotal, reconcileEstimatorValue, systemComputedSell, systemLaborSell, systemListedPrice, systemSellTotal, systemTaxBond, totals,
 } from "../src/app/(app)/estimator/pricing";
@@ -233,6 +233,21 @@ export async function taxBondChecks(ok: Ok) {
   );
   ok(J(kept.groups) === J([{ id: "g-a", name: "A", alternate: false, taxPct: 5.5 }, { id: "g-new", name: "N", alternate: false }, { id: "g-b", name: "B", alternate: false, taxPct: 6, bondPct: 1 }]) && J(kept.sections) === J([{ id: "1" }, { id: "2", taxScope: "all" }, { id: "3" }]),
     "#384 lock: a sent estimate's save keeps the stored percentages and Tax covers choices, whatever is posted");
+
+  // #386: In total / Alternate is locked on a sent estimate too.
+  const altPosted = [{ id: "g-a", name: "A", alternate: true }, { id: "g-b", name: "B", alternate: false }, { id: "g-new", name: "N", alternate: true }];
+  const altKept = keepStoredAlternate(altPosted, [{ id: "g-a", alternate: false }, { id: "g-b", alternate: true }]);
+  ok(J(altKept.map((g) => g.alternate)) === J([false, true, false]), "#386 lock: a sent estimate's save keeps each group's stored In total / Alternate; a new group is In total");
+  const altSame = [{ id: "g-a", name: "A", alternate: true }];
+  ok(keepStoredAlternate(altSame, [{ id: "g-a", alternate: true }]) === altSame, "#386 lock: nothing to restore → the same array");
+  {
+    const a385 = readFileSync("src/app/(app)/estimator/actions.ts", "utf8");
+    const h385 = readFileSync("src/app/(app)/estimator/use-estimator-state.ts", "utf8");
+    const b385 = readFileSync("src/app/(app)/estimator/steps/build-step.tsx", "utf8");
+    ok(a385.includes("prior && repriceLocked(prior.status) ? keepStoredAlternate(groupsRated,") && h385.includes("if (repriceLocked(status)) return; // #386") && (b385.match(/<AlternateToggle[^>]*locked=\{repriceLocked\(status\)\}/g) || []).length === 2,
+      "#386 lock: the server, the hook and both Alternate toggles honour the sent-estimate lock");
+    ok(b385.includes("max={125}") && b385.includes("<span>125%</span>") && !b385.includes("<span>55%</span>"), "#386 slider: the Reprice every line scale reads 0% to 125%");
+  }
 
   // ---- value, approval, keys ----
   const rec = reconcileEstimatorValue(secs, { value: preTaxTotal(t), markup: t.markup });

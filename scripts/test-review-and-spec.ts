@@ -33144,7 +33144,7 @@ import { renderToStaticMarkup as p2buRender } from "react-dom/server";
   ok(build.includes('const ALT_HEADING_SUFFIX = "Alternate · not in total";'), "#P2b build UI: the heading suffix copy is Alternate · not in total");
   const rail = build.slice(build.indexOf("function SystemsRail("));
   const step = build.slice(build.indexOf("export function BuildStep("), build.indexOf("function blockSell("));
-  ok(rail.includes("<AlternateToggle alternate={g.alternate} groupName={g.name} onChange={(alternate) => setGroupAlternateAction(g.id, alternate)} />")
+  ok(rail.includes("<AlternateToggle alternate={g.alternate} groupName={g.name} locked={repriceLocked(status)} onChange={(alternate) => setGroupAlternateAction(g.id, alternate)} />") /* #386: locked on a sent estimate */
     && rail.includes("{g.alternate && <span style={{ ...ALT_SUFFIX, marginLeft: 0, fontSize: 10.5 }}>{ALT_HEADING_SUFFIX}</span>}"),
     "#P2b build UI: the rail group heading has the toggle and, for an Alternate group, the suffix");
   ok(step.includes("<AlternateToggle") && step.includes("alternate={b.group.alternate}") && step.includes("if (groupId) setGroupAlternateAction(groupId, alternate);")
@@ -40933,7 +40933,7 @@ import { REVISE_FIRST as e368ReviseFirst, repriceLocked as e368Locked } from "@/
   ok(mlb.includes("disabled={repriceLocked(hit.status)}") && mlb.includes("title={repriceLocked(hit.status) ? REVISE_FIRST : undefined}"),
     "#368 estimator lock: Move lines → Another estimate… greys out sent / won / lost targets the same way");
   const hook = rd("src/app/(app)/estimator/use-estimator-state.ts");
-  ok((hook.match(/if \(repriceLocked\(status\)\) return;/g) || []).length === 4, "#368 estimator lock: openLaborEdit / openTrackEdit / openRiggingEdit / openCurtainEdit refuse on a locked estimate too");
+  ok((hook.match(/if \(repriceLocked\(status\)\) return;/g) || []).length === 5 /* #386: + setGroupAlternateAction */, "#368 estimator lock: openLaborEdit / openTrackEdit / openRiggingEdit / openCurtainEdit refuse on a locked estimate too");
 }
 
 /** #368 estimator — Load system's core refuses a sent / won / lost target estimate (and only that) against the test DB. */

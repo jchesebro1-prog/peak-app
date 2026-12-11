@@ -365,7 +365,7 @@ export function BuildStep({ s, onOpenNarrative, presentationHref, onOpenPresenta
               >
                 <span>0%</span>
                 <span>Reprice every line</span>
-                <span>55%</span>
+                <span>125%</span>
               </div>
             </div>
 
@@ -552,6 +552,7 @@ export function BuildStep({ s, onOpenNarrative, presentationHref, onOpenPresenta
                       <AlternateToggle
                         alternate={b.group.alternate}
                         groupName={b.group.name}
+                        locked={repriceLocked(status)}
                         onChange={(alternate) => {
                           if (groupId) setGroupAlternateAction(groupId, alternate);
                         }}
@@ -1013,28 +1014,31 @@ function GroupRateBoxes({ group, locked, onSet }: { group: SystemGroup; locked: 
  * buttons, the active one accented. An Alternate group is priced on its own
  * and never counts toward the estimate total.
  */
-function AlternateToggle({ alternate, groupName, onChange }: { alternate: boolean; groupName: string; onChange: (alternate: boolean) => void }) {
+function AlternateToggle({ alternate, groupName, locked, onChange }: { alternate: boolean; groupName: string; locked?: boolean; onChange: (alternate: boolean) => void }) {
   const seg = (on: boolean, first: boolean): CSSProperties => ({
     fontFamily: "var(--font-ui)",
     fontSize: 10.5,
     fontWeight: 600,
     lineHeight: 1.2,
     padding: "2px 7px",
-    cursor: on ? "default" : "pointer",
+    cursor: locked ? "not-allowed" : on ? "default" : "pointer",
     border: "1px solid " + (on ? "var(--accent)" : "#e4e7ec"),
     background: on ? ACCENT_SOFT : "#fff",
     color: on ? ACCENT_INK : "#6b7079",
+    opacity: locked && !on ? 0.5 : 1,
     borderRadius: first ? "5px 0 0 5px" : "0 5px 5px 0",
     marginLeft: first ? 0 : -1,
     position: "relative",
     zIndex: on ? 1 : 0,
   });
+  // #386: locked on a sent estimate — the choice decides what the Total includes.
+  const title = locked ? REVISE_FIRST : undefined;
   return (
-    <span role="group" aria-label={`${groupName}: in total or alternate`} style={{ display: "inline-flex", flexShrink: 0 }}>
-      <button type="button" aria-pressed={!alternate} onClick={() => alternate && onChange(false)} style={seg(!alternate, true)}>
+    <span role="group" aria-label={`${groupName}: in total or alternate`} title={title} style={{ display: "inline-flex", flexShrink: 0 }}>
+      <button type="button" aria-pressed={!alternate} disabled={locked && alternate} onClick={() => alternate && !locked && onChange(false)} style={seg(!alternate, true)}>
         In total
       </button>
-      <button type="button" aria-pressed={alternate} onClick={() => !alternate && onChange(true)} style={seg(alternate, false)}>
+      <button type="button" aria-pressed={alternate} disabled={locked && !alternate} onClick={() => !alternate && !locked && onChange(true)} style={seg(alternate, false)}>
         Alternate
       </button>
     </span>
@@ -1240,7 +1244,7 @@ function SystemsRail({
         <div style={{ display: "flex", alignItems: "center", gap: 6, padding: "4px 6px 0 8px" }}>
           {g.alternate && <span style={{ ...ALT_SUFFIX, marginLeft: 0, fontSize: 10.5 }}>{ALT_HEADING_SUFFIX}</span>}
           <span style={{ marginLeft: "auto" }}>
-            <AlternateToggle alternate={g.alternate} groupName={g.name} onChange={(alternate) => setGroupAlternateAction(g.id, alternate)} />
+            <AlternateToggle alternate={g.alternate} groupName={g.name} locked={repriceLocked(status)} onChange={(alternate) => setGroupAlternateAction(g.id, alternate)} />
           </span>
         </div>
         {/* Inline confirm — no browser dialog. */}

@@ -2403,6 +2403,7 @@ export function useEstimatorState(props: EstimatorProps) {
   /** Phase 2b: In total / Alternate. Re-normalises at once so every system in
    *  the group gains/loses its `alternate` stamp in the same render. */
   const setGroupAlternateAction = (id: string, alternate: boolean) => {
+    if (repriceLocked(status)) return; // #386: locked on a sent estimate until Revise (the save keeps the stored choice too)
     const next = setGroupAlternate(groups, id, alternate);
     if (next === groups) return;
     setGroups(next);
