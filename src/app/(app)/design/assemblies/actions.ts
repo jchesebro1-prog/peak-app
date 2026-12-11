@@ -4,10 +4,11 @@ import { revalidatePath } from "next/cache";
 import { requireUser } from "@/lib/session";
 import { can } from "@/lib/team";
 import { getSettings } from "@/lib/settings";
-import { getMany as getCatalogParts } from "@/lib/stores/catalog";
+import { getMany as getCatalogParts, getManyBySku } from "@/lib/stores/catalog";
 import { clampPickerLimit, fixtureSkus, resolveFixture, sanitizeFixtureInput, type FixtureInput } from "@/lib/fixture-assemblies";
 import { listStripTypes } from "@/lib/stores/rigging-types";
-import { applyStripToInput } from "@/lib/rigging-config/strip-assembly";
+import { sanitizeStripConfig } from "@/lib/rigging-config/types";
+import { applyStripToInput, stripPartsMissing } from "@/lib/rigging-config/strip-assembly";
 import { createFixture, getFixture, removeFixture, updateFixture } from "@/lib/stores/fixtures";
 import { fixturePairs, fixtureRef } from "@/lib/part-docs/assembly-graph";
 import { setOwnDatasheet, syncAccessoryLinks } from "@/lib/stores/part-accessory-links";
@@ -70,9 +71,15 @@ export async function saveFixtureAction(rawInput: FixtureInput): Promise<{ ok: t
   // #385: a connector strip's parts are always re-derived from its inputs here.
   let input = rawInput;
   if (rawInput?.kind === "hardware" && rawInput.strip != null) {
-    const applied = applyStripToInput(rawInput, await listStripTypes());
+    const stripConfig = sanitizeStripConfig(rawInput.strip);
+    const connector = stripConfig ? await getManyBySku([stripConfig.connectorSku]) : new Map<string, { desc?: string }>();
+    const applied = applyStripToInput(rawInput, await listStripTypes(), (sku) => connector.get(sku)?.desc);
     if (!applied.ok) return applied;
     input = applied.input;
+    const derived = (input.parts as { sku: string }[] | undefined) ?? [];
+    const found = await getManyBySku(derived.map((p) => p.sku));
+    const missing = stripPartsMissing(derived, new Set(found.keys()));
+    if (missing) return { ok: false, error: missing };
   }
   const clean = sanitizeFixtureInput(input);
   if (!clean.ok) return clean;

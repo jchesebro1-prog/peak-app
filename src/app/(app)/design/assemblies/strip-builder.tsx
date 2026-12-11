@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { stripNameIsCustom } from "@/lib/rigging-config/strip-assembly";
 import { stripConnectorLabel, stripDefaultName } from "@/lib/rigging-config/connector-strip";
 import { STRIP_TYPES_HOME, type StripType } from "@/lib/rigging-config/types";
 import type { FixtureRecord } from "@/lib/fixture-assemblies";
@@ -32,7 +33,13 @@ export default function StripBuilder({ rec, types, catalog, onDone, onCancel }: 
 }) {
   const [draft, setDraft] = useState<StripDraft>(() => (rec?.strip ? stripDraftFromConfig({ ...rec.strip, qty: 1 }) : freshStripDraft(types)));
   const [name, setName] = useState(rec?.label ?? "");
-  const [nameTouched, setNameTouched] = useState(!!rec);
+  const [nameTouched, setNameTouched] = useState(() => {
+    if (!rec?.strip) return false;
+    const t = types.find((x) => x.id === rec.strip!.typeId);
+    if (!t) return true;
+    const d = catalog.parts[rec.strip.connectorSku]?.desc;
+    return stripNameIsCustom(rec.label, rec.strip, stripConnectorLabel(t, rec.strip.connectorSku, d));
+  });
   const [description, setDescription] = useState(rec?.description ?? "");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);

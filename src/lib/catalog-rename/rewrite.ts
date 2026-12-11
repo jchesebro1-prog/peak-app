@@ -140,6 +140,12 @@ export function rewriteSpecItems<T extends SpecItemShape>(items: T[], m: RenameM
     }
     const components = mapObjs(item.components, (c) => swapFields(c, ["sku"], m));
     if (components) patch.components = components;
+    // #385 — a strip line names its connector in its own inputs.
+    const rg = (item as Rec).rigging;
+    if (isRec(rg) && rg.kind === "strip") {
+      const rigging = swapFields(rg, ["connectorSku"], m);
+      if (rigging) patch.rigging = rigging;
+    }
     return overlay(item, patch) as T | null;
   });
 }

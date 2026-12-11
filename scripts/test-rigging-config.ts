@@ -12,9 +12,9 @@ import { linesetTypeInputError, pipeTypeInputError } from "../src/lib/rigging-co
 import { sellAt } from "../src/lib/markup";
 import { defaultLinesPerSet, linesetQuantities } from "../src/lib/rigging-config/lineset";
 import { isConfiguredLine } from "../src/lib/rigging-config/line";
-import { rewriteLinesetTypes, rewritePipeTypes, rewriteStripTypes, rewriteSubassembly } from "../src/lib/catalog-rename/rewrite";
+import { rewriteLinesetTypes, rewritePipeTypes, rewriteSpecItems, rewriteStripTypes, rewriteSubassembly } from "../src/lib/catalog-rename/rewrite";
 import { sanitizeFixtureInput, type ResolvedFixtureAssembly } from "../src/lib/fixture-assemblies";
-import { applyStripToInput, stripAssemblyParts } from "../src/lib/rigging-config/strip-assembly";
+import { applyStripToInput, stripAssemblyParts, stripNameIsCustom, stripPartsMissing } from "../src/lib/rigging-config/strip-assembly";
 import type { SpecItem, SpecSection } from "../src/app/(app)/estimator/types";
 import { repriceForTier } from "../src/app/(app)/estimator/tier-reprice";
 import { copySectionForTarget } from "../src/app/(app)/estimator/copy-system";
@@ -416,6 +416,24 @@ function stripAssemblyChecks(ok: Ok, STRIP: StripType, cfg: StripConfig, SPARTS:
   ok(same.ok && same.input === plainIn, "#385 assembly: input without a strip is returned untouched");
   const bad = applyStripToInput({ kind: "hardware", strip: { ...cfg, lengthFt: 0 }, parts: [] }, [STRIP]);
   ok(!bad.ok && bad.error.length > 0, "#385 assembly: an invalid strip config is refused with its first error");
+  // Final review fixes.
+  const rm = new Map([["CON-L520", "ETC:L520"]]);
+  const stripItem = { sku: "STR-ETC-9900", rigging: { kind: "strip", typeId: "etc-9900", connectorSku: "CON-L520", lengthFt: 40, connectors: 20, qty: 1 } };
+  const rwItems = rewriteSpecItems([stripItem as never], rm, new Map()) as { rigging: { connectorSku: string; lengthFt: number } }[] | null;
+  ok(!!rwItems && rwItems[0].rigging.connectorSku === "ETC:L520" && rwItems[0].rigging.lengthFt === 40, "#385 rename: a strip estimate line's connector follows the rename");
+  const pipeItem = { sku: "PIP-X", rigging: { kind: "pipe", connectorSku: "CON-L520" } };
+  ok(rewriteSpecItems([pipeItem as never], rm, new Map()) === null, "#385 rename: a pipe line's rigging is untouched");
+  ok(rewriteSpecItems([stripItem as never], new Map([["OTHER", "X"]]), new Map()) === null, "#385 rename: nothing moved is unchanged");
+  const base = { lengthFt: 40, connectors: 20 };
+  ok(stripNameIsCustom(stripDefaultName(base, "L5-20"), base, "L5-20") === false && stripNameIsCustom("1st electric", base, "L5-20") === true && stripNameIsCustom("", base, "L5-20") === false, "#385 name: default stays following, custom stays custom");
+  const spg = { ...cfg, connectorSku: "CON-SPG" };
+  const noDesc = stripAssemblyParts(spg, STRIP);
+  const withDesc = stripAssemblyParts(spg, STRIP, (s) => (s === "CON-SPG" ? "Speakon 4-pole" : undefined));
+  ok(noDesc.ok && noDesc.parts[1].label === "Connector (CON-SPG)" && withDesc.ok && withDesc.parts[1].label === "Connector (Speakon 4-pole)", "#385 assembly: saved connector label uses the catalog description");
+  const viaApply = applyStripToInput({ kind: "hardware", strip: { ...spg }, parts: [] }, [STRIP], () => "Speakon 4-pole");
+  ok(viaApply.ok && (viaApply.input.parts as { label: string }[])[1].label === "Connector (Speakon 4-pole)", "#385 assembly: applyStripToInput passes the description through");
+  ok(sap.ok && stripPartsMissing(sap.parts, new Set(["STRIP-FT", "CON-L520", "BRKT"])) === null, "#385 assembly: all parts live is fine");
+  ok(sap.ok && stripPartsMissing(sap.parts, new Set(["STRIP-FT", "BRKT"])) === "CON-L520 is no longer in the catalog — fix the strip type in Estimating Rules → Connector strip types.", "#385 assembly: a part gone from the catalog is refused by name");
   const rw = rewriteSubassembly({ id: "SA-1", kind: "hardware", parts: [{ sku: "CON-L520", qty: 20 }], strip: { ...cfg } }, new Map([["CON-L520", "ETC:L520"]])) as { parts: { sku: string }[]; strip: StripConfig } | null;
   ok(!!rw && rw.parts[0].sku === "ETC:L520" && rw.strip.connectorSku === "ETC:L520" && rw.strip.typeId === "etc-9900", "#385 rename: a saved strip's connector SKU moves with the parts");
 }
