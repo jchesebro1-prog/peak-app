@@ -14190,3 +14190,10 @@ A new strip's name tracks its inputs; an existing one stops following only when 
 - Default taken: a group added to a sent estimate is In total until the estimate is revised.
 - Not locked, as before: moving a system between groups and editing lines on a sent estimate (a save never diffs lines; the approval goes stale instead).
 - Also: the "Reprice every line" slider's right-hand scale label read 55% on a 0–125 slider; it now reads 125%.
+
+## D1374. Sales tax and bond in the systems rail; the rail scrolls (#387, 2026-12-11)
+
+- Each group in the left rail carries the same Sales tax % / Bond % boxes as its heading on the right (labelled "Tax %" / "Bond %" to fit 262px), and a line with what they add. One state, one setter (`setGroupTaxBondAction`), same sent-estimate lock.
+- Default taken: with no groups, the rail says "Sales tax and bond are set per group. Add a group, then drag systems into it." Tax and bond stay per group (Jeff's #384 choice); an ungrouped system has neither.
+- The left sidebar scrolls on its own (`overflowY: auto`); before, anything below the window's bottom edge was cut off.
+- Fix to #386: the rail's Alternate toggle read `window.status` (the rail never destructured `status`), so it never greyed out on a sent estimate. The hook and the server refused the change all along; the rail now reads the hook's status.

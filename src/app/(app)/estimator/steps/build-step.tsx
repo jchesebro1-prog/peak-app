@@ -309,6 +309,8 @@ export function BuildStep({ s, onOpenNarrative, presentationHref, onOpenPresenta
               display: "flex",
               flexDirection: "column",
               flexShrink: 0,
+              minHeight: 0,
+              overflowY: "auto", // #387: a long systems list scrolls instead of running off the page
             }}
           >
             <SystemsRail s={s} editingGroupId={editingGroupId} setEditingGroupId={setEditingGroupId} />
@@ -986,7 +988,7 @@ const ALT_SUFFIX: CSSProperties = {
  * #384 — a group's Sales tax % and Bond % boxes. Blank = none. A typed value
  * commits on a pause (TypedField), so the live save and Undo pick it up.
  */
-function GroupRateBoxes({ group, locked, onSet }: { group: SystemGroup; locked: boolean; onSet: (field: "taxPct" | "bondPct", raw: string) => void }) {
+function GroupRateBoxes({ group, locked, compact, onSet }: { group: SystemGroup; locked: boolean; compact?: boolean; onSet: (field: "taxPct" | "bondPct", raw: string) => void }) {
   const box = (field: "taxPct" | "bondPct", label: string) => {
     const shown = group[field] != null ? pctText(group[field] as number) : "";
     const style: CSSProperties = { width: 46, fontFamily: "var(--font-mono)", fontSize: 11.5, border: "1px solid #dfe2e8", borderRadius: 6, padding: "2px 5px", textAlign: "right", background: locked ? "#f4f5f7" : "#fff", color: "#3a3f4a" };
@@ -1003,7 +1005,7 @@ function GroupRateBoxes({ group, locked, onSet }: { group: SystemGroup; locked: 
   };
   return (
     <span style={{ display: "inline-flex", alignItems: "center", gap: 8, flexShrink: 0 }}>
-      {box("taxPct", "Sales tax %")}
+      {box("taxPct", compact ? "Tax %" : "Sales tax %")}
       {box("bondPct", "Bond %")}
     </span>
   );
@@ -1076,6 +1078,9 @@ function SystemsRail({
     sections,
     selectSystem,
     setGroupAlternateAction,
+    setGroupTaxBondAction,
+    status, // from the hook — a bare `status` here would silently bind window.status
+    t,
     toggleSide,
   } = s;
   const [dragId, setDragId] = useState<string | null>(null);
@@ -1247,6 +1252,19 @@ function SystemsRail({
             <AlternateToggle alternate={g.alternate} groupName={g.name} locked={repriceLocked(status)} onChange={(alternate) => setGroupAlternateAction(g.id, alternate)} />
           </span>
         </div>
+        {/* #387: the group's Sales tax % / Bond % in the rail too, with what they add (In-total groups). */}
+        <div style={{ display: "flex", alignItems: "center", justifyContent: "flex-end", padding: "5px 6px 0 8px" }}>
+          <GroupRateBoxes group={g} compact locked={repriceLocked(status)} onSet={(field, raw) => setGroupTaxBondAction(g.id, field, raw)} />
+        </div>
+        {(() => {
+          const line = (t.taxLines || []).find((l) => l.groupId === g.id);
+          if (!line || !(line.tax > 0 || line.bond > 0)) return null;
+          return (
+            <div style={{ padding: "3px 6px 0 8px", textAlign: "right", fontFamily: "var(--font-mono)", fontSize: 10.5, color: "#6b7079" }}>
+              {[line.tax > 0 ? "Tax " + fmt(line.tax) : "", line.bond > 0 ? "Bond " + fmt(line.bond) : ""].filter(Boolean).join(" · ")}
+            </div>
+          );
+        })()}
         {/* Inline confirm — no browser dialog. */}
         {confirmDeleteId === g.id && (
           <div style={{ margin: "4px 2px 2px", padding: "7px 9px", background: "#fdf3f1", border: "1px solid #f1d6d0", borderRadius: 7, fontSize: 11.5, color: "#5b616e" }}>
@@ -1505,6 +1523,11 @@ function SystemsRail({
       >
         + Add group
       </button>
+      {groups.length === 0 && (
+        <div style={{ margin: "5px 6px 0", fontSize: 10.5, lineHeight: 1.35, color: "#9aa0ab" }}>
+          Sales tax and bond are set per group. Add a group, then drag systems into it.
+        </div>
+      )}
     </div>
   );
 }

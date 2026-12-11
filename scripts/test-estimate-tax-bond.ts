@@ -246,6 +246,11 @@ export async function taxBondChecks(ok: Ok) {
     const b385 = readFileSync("src/app/(app)/estimator/steps/build-step.tsx", "utf8");
     ok(a385.includes("prior && repriceLocked(prior.status) ? keepStoredAlternate(groupsRated,") && h385.includes("if (repriceLocked(status)) return; // #386") && (b385.match(/<AlternateToggle[^>]*locked=\{repriceLocked\(status\)\}/g) || []).length === 2,
       "#386 lock: the server, the hook and both Alternate toggles honour the sent-estimate lock");
+    const rail387 = b385.slice(b385.indexOf("function SystemsRail("));
+    ok(/\n    status, \/\/ from the hook/.test(rail387) && rail387.includes("<GroupRateBoxes group={g} compact locked={repriceLocked(status)} onSet={(field, raw) => setGroupTaxBondAction(g.id, field, raw)} />") && rail387.includes("(t.taxLines || []).find((l) => l.groupId === g.id)"),
+      "#387 rail: each group carries its Tax % / Bond % boxes and amounts, locked from the hook's status (never window.status)");
+    ok(rail387.includes("{groups.length === 0 && (") && rail387.includes("Sales tax and bond are set per group."), "#387 rail: with no groups, a hint says where sales tax and bond are set");
+    ok(/className="est-side"[\s\S]{0,400}minHeight: 0,\s+overflowY: "auto"/.test(b385), "#387 rail: the left sidebar scrolls");
     ok(b385.includes("max={125}") && b385.includes("<span>125%</span>") && !b385.includes("<span>55%</span>"), "#386 slider: the Reprice every line scale reads 0% to 125%");
   }
 

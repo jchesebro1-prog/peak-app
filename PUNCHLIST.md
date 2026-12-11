@@ -13188,3 +13188,11 @@ Two loose ends from #384. A group's In total / Alternate toggle could still be c
 **Gates (2026-12-10):** `tsc` exit 0. `test:specs` exit 0, 10,861 PASS / 0 FAIL. `next build` pass. `eslint` on the changed files: 0 errors (the 41 `require()` errors in `scripts/test-review-and-spec.ts` are unchanged). `test:smoke` not run (no route or loader changed). Not checked in a browser.
 
 **Jeff:** on a sent estimate with a group, confirm the toggle is greyed and that Revise frees it.
+
+## 387. Estimator rail: scroll, sales tax and bond per group — DONE 2026-12-11 (D1374)
+
+Jeff could not find the #384 sales tax / bond boxes (they sit only on a group heading in the main column, and only once a group exists). The rail now shows Tax % / Bond % under each group with the amounts they add, and a hint when there are no groups. The left sidebar scrolls. Also fixes #386's rail Alternate toggle, which never greyed out on a sent estimate.
+
+**Gates (2026-12-11):** `tsc` exit 0. `test:specs` exit 0, 10,864 PASS / 0 FAIL. `next build` pass. `eslint` on the changed files: 0 errors. Browser (scratch DB): added a group, typed 5.5 / 1.5 in the rail, amounts and totals followed and saved; the sidebar scrolled in a short window. `test:smoke` not run (no route or loader changed). A sent estimate was not checked in the browser.
+
+**Jeff:** add a group on a real draft and set the percentages from the rail; on a sent estimate confirm the boxes and the toggle are greyed.
