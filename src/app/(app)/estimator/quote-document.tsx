@@ -1,7 +1,8 @@
 import { Fragment, type CSSProperties } from "react";
 import letterhead from "./peak-letterhead.jpg";
 import { customerLines, fmt, inclusionsLine, lineExtSellOf, systemFreight, systemItemsRev, type QuoteTotals } from "./pricing";
-import { systemSellTotal } from "./pricing";
+import { systemSellTotal, systemTaxBond } from "./pricing";
+import { systemTaxBondRows, taxBondRows } from "@/lib/estimate-tax-bond/rules";
 import type { PaymentTerms, SpecItem, SpecSection, VendorQuote } from "./types";
 import { narrativeBlocks, printableKeyProducts, type NarrativeBlock } from "./narrative";
 import { alternateGroupsForPrint, alternatingPhotoSides, documentAppendixSystemIds, printedGroupHeadings } from "./quote-document-view";
@@ -58,8 +59,8 @@ export type QuoteDocumentProps = {
   /** #143 — a vendor line reads from its record here too, but NEVER its cost,
    *  terms or notes: those are internal only (Jeff). */
   vendorQuotes: VendorQuote[];
+  /** #384: `t.taxLines` carries the Sales tax / Bond lines (per group) the totals block prints. */
   t: QuoteTotals;
-  taxRatePct: number;
   detail: "itemized" | "sectioned";
   pdfQty: boolean;
   pdfNotes: boolean;
@@ -691,7 +692,12 @@ export default function QuoteDocument(p: QuoteDocumentProps) {
   let altNum = 0;
   const alternateGroups = alternateGroupsForPrint(p.sections, p.groups).map((ag) => ({
     ...ag,
-    systems: ag.sections.map((sec) => ({ ps: docSystem(sec, "A" + ++altNum, p), options: p.pdfOptions ? sec.items.filter((it) => it.option) : [] })),
+    systems: ag.sections.map((sec) => {
+      // #384: an alternate is not in the Total, so its band carries its own sales tax and bond.
+      const tb = systemTaxBond(sec, p.groups);
+      const ps = docSystem(sec, "A" + ++altNum, p);
+      return { ps: tb.tax > 0 || tb.bond > 0 ? { ...ps, subtotalLabel: fmt(tb.total) } : ps, taxBond: systemTaxBondRows(tb), options: p.pdfOptions ? sec.items.filter((it) => it.option) : [] };
+    }),
   }));
   const altCount = altNum;
   // Jeff 2026-10-15 #20: narrative photos alternate right, left, right in the order they print — the body's
@@ -980,7 +986,7 @@ export default function QuoteDocument(p: QuoteDocumentProps) {
                   sections: p.sections,
                   t: p.t,
                   quoteId: p.quoteId,
-                  taxRatePct: p.taxRatePct,
+                  groups: p.groups,
                   totalLabel: anyPorPrinted ? "Total (excludes items pending price)" : "Total",
                   photos: p.keyProductPhotos,
                   models: p.keyProductModels,
@@ -1021,10 +1027,20 @@ export default function QuoteDocument(p: QuoteDocumentProps) {
               {alternateGroups.map((ag) => (
                 <div key={"alt-" + ag.group.id}>
                   <GroupHeading name={ag.group.name} subtotalLabel={fmt(ag.subtotal)} />
-                  {ag.systems.map(({ ps, options }) => (
+                  {ag.systems.map(({ ps, options, taxBond }) => (
                     <div key={"alt-" + ps.id}>
                       <SectionBand num={ps.num} name={ps.name} subtotalLabel={ps.subtotalLabel} />
                       <SystemBody ps={ps} p={p} lineCols={lineCols} freightRowLabel={freightRowLabel} alternate photoSides={photoSides} />
+                      {taxBond.length > 0 && (
+                        <div className="est-taxbond" style={{ padding: "0 13px", marginBottom: 6, fontSize: 12.5, color: "#5b616e" }}>
+                          {taxBond.map((r) => (
+                            <div key={r.key} style={{ display: "flex", justifyContent: "space-between", padding: "3px 0" }}>
+                              <span>{r.label}</span>
+                              <span style={{ fontFamily: "var(--font-mono)" }}>{fmt(r.amount)}</span>
+                            </div>
+                          ))}
+                        </div>
+                      )}
                       {options.length > 0 && (
                         <div style={{ padding: "0 13px", marginBottom: 6 }}>
                           {options.map((it) => (
@@ -1122,8 +1138,10 @@ export default function QuoteDocument(p: QuoteDocumentProps) {
                 <span style={{ fontFamily: "var(--font-mono)" }}>{fmt(p.t.fr)}</span>
               </div>
             )}
-            {p.t.tax > 0 && (
+            {/* #384: sales tax and bond — pass-through lines per group, above the Total. */}
+            {taxBondRows(p.t.taxLines).map((r) => (
               <div
+                key={r.key}
                 style={{
                   display: "flex",
                   justifyContent: "space-between",
@@ -1132,10 +1150,10 @@ export default function QuoteDocument(p: QuoteDocumentProps) {
                   marginBottom: 10,
                 }}
               >
-                <span>Sales tax ({p.taxRatePct}%)</span>
-                <span style={{ fontFamily: "var(--font-mono)" }}>{fmt(p.t.tax)}</span>
+                <span>{r.label}</span>
+                <span style={{ fontFamily: "var(--font-mono)" }}>{fmt(r.amount)}</span>
               </div>
-            )}
+            ))}
             <div
               style={{
                 display: "flex",

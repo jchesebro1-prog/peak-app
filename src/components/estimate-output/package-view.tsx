@@ -275,6 +275,13 @@ export default function PackageView({ model: m, slots = {} }: { model: PackageVi
         m.scopes.map((s) => <Scope key={s.id} s={s} bom={bom} extra={extra} showQty={m.showQty !== false} />)
       )}
       <section className="pkg-card">
+        {/* #384: sales tax and bond are their own lines above the Total. */}
+        {(m.totals.taxBond || []).map((r) => (
+          <div key={r.label} className="pkg-row">
+            <span>{r.label}</span>
+            <span>{r.price}</span>
+          </div>
+        ))}
         <div className="pkg-row pkg-total">
           <span>{m.totals.totalLabel}</span>
           <span>{m.totals.total}</span>

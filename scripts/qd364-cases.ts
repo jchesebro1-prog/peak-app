@@ -25,7 +25,7 @@ export function qd364BomCases(overlay: Record<string, unknown> = {}): Record<str
     // A tax line — it always prints, whatever the Show on BOM switches say.
     bomTax: (() => {
       const p = web(qd293Props({ pdfOptions: { ...overlay } }));
-      return { ...p, t: { ...p.t, tax: 12.5, grand: p.t.grand + 12.5 }, taxRatePct: 5 };
+      return { ...p, t: { ...p.t, tax: 12.5, grand: p.t.grand + 12.5, taxLines: [{ groupId: "g-t", name: "", taxPct: 5, tax: 12.5, bond: 0 }] } };
     })(),
   };
 }

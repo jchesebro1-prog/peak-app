@@ -6103,6 +6103,7 @@ import { partyChecks, partyDbChecks } from "./test-parties";
 import { boothChecks, boothDbChecks } from "./test-booth";
 import { bidChecks, bidDbChecks, bidFollowupChecks, bidFollowupDbChecks, bidReportPureChecks, bidReportWidgetChecks, bidReportDbChecks, bidSendChecks, bidSendDbChecks, bidSendFakeChecks } from "./test-bids";
 import { lineMoveChecks } from "./test-estimate-line-move";
+import { taxBondChecks } from "./test-estimate-tax-bond";
 import { liveSaveDbChecks, liveSavePureChecks } from "./test-estimate-live-save";
 import { curvedTrackChecks } from "./test-curved-track";
 import { installLaborPureChecks } from "./test-install-labor";
@@ -17970,28 +17971,28 @@ import { inclusionsLine as d251Inclusions, round2 as d251Round2, totals as d251T
   const laborSec = (id: string, ext: number) => ({ id, name: id, kind: "labor", mfr: "", freightPct: 0, items: [labItem(1, ext)] });
 
   // materials only — no labor, no freight.
-  const t1 = d251Totals([matSec("S1", 500)], 0);
+  const t1 = d251Totals([matSec("S1", 500)]);
   ok(t1.lab === 0 && t1.fr === 0 && t1.mat === 500, "#251 fixture: a materials-only section carries no labor and no freight");
   ok(d251Inclusions(t1) === "Materials included", "#251 inclusionsLine: materials only → \"Materials included\"");
 
   // materials + freight, no labor.
-  const t2 = d251Totals([matSec("S1", 500, 10)], 0);
+  const t2 = d251Totals([matSec("S1", 500, 10)]);
   ok(t2.lab === 0 && t2.fr > 0, "#251 fixture: a freightPct section carries freight but no labor");
   ok(d251Inclusions(t2) === "Materials & freight included", "#251 inclusionsLine: materials + freight, no labor → \"Materials & freight included\"");
 
   // materials + labor, no freight.
-  const t3 = d251Totals([matSec("S1", 500), laborSec("S2", 200)], 0);
+  const t3 = d251Totals([matSec("S1", 500), laborSec("S2", 200)]);
   ok(t3.lab > 0 && t3.fr === 0 && t3.mat === 500, "#251 fixture: a labor section adds lab with freightPct 0 leaving fr at 0");
   ok(d251Inclusions(t3) === "Materials & installation included", "#251 inclusionsLine: materials + labor, no freight → \"Materials & installation included\"");
 
   // all three present.
-  const t4 = d251Totals([matSec("S1", 500, 10), laborSec("S2", 200)], 0);
+  const t4 = d251Totals([matSec("S1", 500, 10), laborSec("S2", 200)]);
   ok(t4.lab > 0 && t4.fr > 0 && t4.mat > 0, "#251 fixture: materials + labor + freightPct section carries all three");
   ok(d251Inclusions(t4) === "Materials, installation & freight included", "#251 inclusionsLine: all three → \"Materials, installation & freight included\" (original sentence)");
 
   // none of the three (an empty quote, or a materials-only section that
   // never priced — mat itself can be 0 too).
-  const t5 = d251Totals([], 0);
+  const t5 = d251Totals([]);
   ok(t5.mat === 0 && t5.lab === 0 && t5.fr === 0 && d251Inclusions(t5) === "", "#251 inclusionsLine: nothing priced → empty string (caller omits the line)");
 
   // The totals block must still sum to the grand total regardless of which
@@ -19381,7 +19382,7 @@ function r363Fixture() {
     "#363 review sheet: exceljs loads on demand (type-only static import), so it stays out of the Estimator's main bundle");
   const hookSrc = readFileSync(join(process.cwd(), EST_DIR, "use-estimator-state.ts"), "utf8");
   const menuSrc = readFileSync(join(process.cwd(), EST_DIR, "header-more-menu.tsx"), "utf8");
-  ok(hookSrc.includes("reviewSheetModel(sections, vendorQuotes, info, venueRoomName, projectDiscounts)") /* #366: + the discounts */ && hookSrc.includes("await downloadReviewSheet(fileStem(name, \"estimate\"), blocks)")
+  ok(hookSrc.includes("reviewSheetModel(sections, vendorQuotes, info, venueRoomName, projectDiscounts, groups)") /* #366: + the discounts */ && hookSrc.includes("await downloadReviewSheet(fileStem(name, \"estimate\"), blocks)")
     && hookSrc.includes("Couldn't build the review spreadsheet — try again.") && hookSrc.includes('"No parts or labor to export yet."') && !hookSrc.includes("downloadCsv(")
     && menuSrc.includes("s.exportReviewSheet()") && menuSrc.includes("disabled={s.reviewBusy}"),
     "#363 review sheet: More ▾ → Review spreadsheet builds the model and downloads the .xlsx; the CSV download is gone");
@@ -19504,7 +19505,7 @@ import { reviewCombinedLabor as r383Labor } from "@/app/(app)/estimator/parts-cs
     "#378 review grid: quantities drop trailing zeros; markup is blank at zero cost, negative below cost");
   const tabSrc = readFileSync(join(process.cwd(), EST_DIR, "steps/review-grid-tab.tsx"), "utf8");
   const stepSrc378 = readFileSync(join(process.cwd(), EST_DIR, "steps/review-step.tsx"), "utf8");
-  ok(tabSrc.includes("reviewSheetModel(sections, vendorQuotes, info.parts, venueRoomName, projectDiscounts)") && tabSrc.includes("resolveCatalogSkusAction(skus)") && tabSrc.includes("exportReviewSheet()") &&
+  ok(tabSrc.includes("reviewSheetModel(sections, vendorQuotes, info.parts, venueRoomName, projectDiscounts, groups)") && tabSrc.includes("resolveCatalogSkusAction(skus)") && tabSrc.includes("exportReviewSheet()") &&
      tabSrc.includes('target="_blank" rel="noopener noreferrer"'),
     "#378 review grid (source): the tab builds the spreadsheet's own model from the live estimate, offers the download, and opens links in a new tab");
   ok(stepSrc378.includes("<ReviewGridTab s={s} />") && !stepSrc378.includes("ReviewTabs") && !existsSync(join(process.cwd(), EST_DIR, "steps/review-tabs.tsx")),
@@ -19917,18 +19918,18 @@ import type { SpecItem as S267Item, SpecSection as S267Section } from "@/app/(ap
   // totals() carries the adjustments — materials vs labor.
   const mat = sec([li(1, 1000.01, 700)], { ...R, id: "m" });
   const lab = sec([li(2, 500.4, 300, { labor: true })], { ...R, id: "l", kind: "labor" });
-  const t = s267Totals([mat, lab], 0);
+  const t = s267Totals([mat, lab]);
   ok(s267Round2(t.mat) === 1025 && s267Round2(t.lab) === 525, "#267 system sell: totals() puts a materials system's adjustment in mat and a labor system's in lab");
   ok(s267Round2(t.rev) === 1550 && s267Round2(t.grand) === 1550 && t.adj === 49.59, "#267 system sell: value (grand) is the sum of the rounded system prices");
   ok(Math.abs(t.markup - (1550 - 1000) / 1000) < 1e-9, "#267 system sell: the markup follows the rounded prices");
   const mixed = sec([li(1, 600), li(2, 400.01, 0, { labor: true })], R);
-  const tm = s267Totals([mixed], 0);
+  const tm = s267Totals([mixed]);
   ok(s267Round2(tm.lab) === 410.01 && s267Round2(tm.mat) === 614.99 && s267Round2(tm.rev) === 1025, "#267 system sell: a mixed system splits its adjustment by its lines' sell (lab 410.01 / mat 614.99)");
-  const tFr = s267Totals([withFr], 0);
+  const tFr = s267Totals([withFr]);
   ok(s267Round2(tFr.grand) === 200 && tFr.fr === 10 && s267Round2(tFr.rev) === 190, "#267 system sell: freight stays freight; the round-up lands in revenue");
-  const tOv = s267Totals([sec([li(1, 1000, 800)], { ...R, sellOverride: 900 })], 0);
+  const tOv = s267Totals([sec([li(1, 1000, 800)], { ...R, sellOverride: 900 })]);
   ok(s267Round2(tOv.grand) === 900 && Math.abs(tOv.markup - 100 / 800) < 1e-9, "#267 system sell: a typed sell sets the value and the markup follows it");
-  const tLegacy = s267Totals([legacy], 0);
+  const tLegacy = s267Totals([legacy]);
   ok(tLegacy.grand === 1012.49 + 0.33 && tLegacy.adj === 0, "#267 system sell: totals() over legacy sections is unchanged");
   ok(Math.abs(s267Margin(sec([li(1, 1000, 800)], { ...R, sellOverride: 900 })) - 100 / 800) < 1e-9, "#267 system sell: systemMarkup reads the typed price");
 
@@ -21386,9 +21387,10 @@ import { SYNCABLE_COLLECTIONS as r282bSyncable } from "@/db/doc-tables";
   const stray = { id: 99, sku: "", desc: "Credit", qty: 1, unit: "ea", cost: 0, price: -200, rewardCredit: true };
 
   // totals: the grand total is the systems + freight + tax, nothing else.
-  const t0 = r282bTotals(two, 0);
+  const t0 = r282bTotals(two);
   ok(t0.grand === 1000 && t0.rev === 1000 && !("credit" in t0), "credit removed — totals: grand = rev + freight + tax; no credit figure on the totals");
-  const tax = r282bTotals(two, 10);
+  // #384: tax comes from the systems' group (was a quote-level rate).
+  const tax = r282bTotals(two.map((x) => ({ ...x, groupId: "g-t" })), [{ id: "g-t", name: "T", taxPct: 10 }]);
   ok(tax.tax === 100 && tax.grand === 1100, "credit removed — totals: tax adds to the grand total");
 
   // server rule: a negative price or quantity refuses the save, on ANY line.
@@ -21413,7 +21415,7 @@ import { SYNCABLE_COLLECTIONS as r282bSyncable } from "@/db/doc-tables";
   ok(hyd.spec.sections[1].items.length === 1 && hyd.spec.sections[1].items[0].id === 2 && hyd.spec.sections[0].items.length === 1,
     "credit filter: hydrateDoc drops a stored rewardCredit line from the live spec and keeps every other line");
   ok(hyd.revisions[0].spec.sections[0].items.length === 2 && hyd.value === 800, "credit filter: frozen revisions and the stored value are left exactly as stored");
-  ok(r282bTotals(hyd.spec.sections as never, 0).grand === 1000 && r282bNegative(hyd.spec.sections) === null,
+  ok(r282bTotals(hyd.spec.sections as never).grand === 1000 && r282bNegative(hyd.spec.sections) === null,
     "credit filter: the hydrated quote prices with no negative line");
   const unstamped = { ...storedQuote(), pricingBasis: undefined as string | undefined };
   ok(r282bHydrate("quotes", unstamped).spec.sections[1].items.length === 1, "credit filter: an unstamped (pre-#367) quote is filtered too");
@@ -32644,7 +32646,7 @@ import * as p2a from "@/lib/estimate-groups/groups";
   const typesSrc = src("src/app/(app)/estimator/types.ts");
 
   ok(/groups\?: SystemGroup\[\]/.test(actionsSrc) && /export type SavePayload[\s\S]*?groups\?: SystemGroup\[\]/.test(actionsSrc), "#P2a persistence: SavePayload.groups is optional (older callers keep stored groups)");
-  ok(/const groups = sanitizeGroups\(payload\.groups \?\? \(prior\?\.spec as \{ groups\?: unknown \} \| null \| undefined\)\?\.groups\)/.test(actionsSrc), "#P2a persistence: saveQuoteAction sanitises payload.groups, falling back to the stored spec.groups");
+  ok(/const postedGroups = sanitizeGroups\(payload\.groups \?\? \(prior\?\.spec as \{ groups\?: unknown \} \| null \| undefined\)\?\.groups\)/.test(actionsSrc) /* #384: a sent estimate then keeps its stored tax / bond % (keepStoredTaxBond) */, "#P2a persistence: saveQuoteAction sanitises payload.groups, falling back to the stored spec.groups");
   // #366: each spec write now ends with the (only-when-any) projectDiscounts spread.
   ok(/spec: \{ sections: normalizeSystemOrder\(savedSections, groups\), mobs: payload\.mobs, groups, \.\.\.\(docSave\.document \? \{ document: docSave\.document \} : \{\}\), \.\.\.\(Object\.keys\(discounts\)\.length \? \{ projectDiscounts: discounts \} : \{\}\) \}/.test(actionsSrc), "#P2a persistence: saveQuoteAction writes spec { sections (normalised), mobs, groups }");
   // #357: the stripped system is re-id'd against the target first (reIdIncomingSection), then appended.
@@ -32969,25 +32971,26 @@ import { approvalFingerprint as p2bFingerprint } from "@/lib/approval-snapshot";
     items: [it(2, 2, 150, 200), it(3, 1, 20, 50, { labor: true }), it(4, 1, 10, 75, { option: true })],
   };
   ok(p2bSell(alt as never) === 500, "#P2b core: fixture — the alternate system's own sell is its typed $500 (items + freight + override)");
-  const t1 = p2bTotals([inTotal, alt] as never, 0);
+  const t1 = p2bTotals([inTotal, alt] as never);
   ok(t1.grand === 1000 && t1.alt === 500, "#P2b core: totals() — grand is the In-total system only; alt = the alternate's systemSellTotal");
   ok(t1.rev === 1000 && t1.cost === 600 && t1.mat === 1000 && t1.lab === 0 && t1.fr === 0 && t1.adj === 0 && t1.opt === 0 && t1.tax === 0,
     "#P2b core: totals() — rev/cost/mat/lab/fr/adj/opt exclude the alternate (its lines, labor, freight, sell adjustment and options)");
   ok(Math.abs(t1.markup - 400 / 600) < 1e-12, "#P2b core: totals() — markup is the In-total systems' markup");
-  const t1tax = p2bTotals([inTotal, alt] as never, 8);
-  ok(t1tax.tax === 80 && t1tax.grand === 1080 && t1tax.alt === 500, "#P2b core: totals() — tax is on In-total systems only; alt stays the untaxed system sell");
-  const allAlt = p2bTotals([{ ...inTotal, alternate: true as const }, alt] as never, 0);
+  // #384: tax is per group — the In-total system's group is taxed, the alternate's is not.
+  const t1tax = p2bTotals([{ ...inTotal, groupId: "g-t" }, alt] as never, [{ id: "g-t", name: "T", taxPct: 8 }]);
+  ok(t1tax.tax === 80 && t1tax.grand === 1080 && t1tax.alt === 500, "#P2b core: totals() — the Total's tax is on In-total systems only; an alternate in an untaxed group stays its system sell");
+  const allAlt = p2bTotals([{ ...inTotal, alternate: true as const }, alt] as never);
   ok(allAlt.grand === 0 && allAlt.rev === 0 && allAlt.alt === 1500, "#P2b core: totals() — an all-alternate quote totals $0 with every system in alt");
   // No alternates ⇒ identical to the pre-change result (fixture computed before this change).
   const fA = { id: "a", name: "A", kind: "materials", mfr: "", freightPct: 10, priceRound: 25, items: [it(1, 2, 100, 150), it(2, 1, 50, 80, { option: true }), it(3, 4, 40, 60, { labor: true })] };
   const fB = { id: "b", name: "B", kind: "labor", mfr: "", freightPct: 0, sellOverride: 900, items: [it(4, 10, 50, 70)] };
   const fC = { id: "c", name: "C", kind: "materials", mfr: "", freightPct: 5, items: [it(5, 3, 33.33, 51.17)] };
-  const pre = { mat: 466.84, lab: 1150.67, fr: 41, opt: 80, rev: 1617.51, cost: 959.99, tax: 132.6808, grand: 1791.1908, markup: 0.6849238012895967 /* #367: (rev − cost) ÷ cost; was margin 0.40650135084172584 */, adj: 224 }; // Rewards credit removed 2026-11-23: the fixture's $100 credit line and `credit` key are gone (grand was 1691.1908)
-  const t3 = p2bTotals([fA, fB, fC] as never, 8);
+  const pre = { mat: 466.84, lab: 1150.67, fr: 41, opt: 80, rev: 1617.51, cost: 959.99, tax: 0, bond: 0, grand: 1617.51 + 41, markup: 0.6849238012895967 /* #367: (rev − cost) ÷ cost; was margin 0.40650135084172584 */, adj: 224 }; // Rewards credit removed 2026-11-23: the fixture's $100 credit line and `credit` key are gone (grand was 1691.1908). #384: the quote-level 8% tax is gone (tax was 132.6808, grand 1791.1908) and totals carry `bond`.
+  const t3 = p2bTotals([fA, fB, fC] as never);
   ok(JSON.stringify(t3) === JSON.stringify(pre), "#P2b core: no alternates ⇒ totals() is identical to the pre-change result, field for field (and no alt key)");
   ok(!("alt" in t3), "#P2b core: no alternates ⇒ no alt key at all");
   // Adding an alternate system changes nothing but alt.
-  const t4 = p2bTotals([fA, fB, fC, { ...alt }] as never, 8);
+  const t4 = p2bTotals([fA, fB, fC, { ...alt }] as never);
   const { alt: t4alt, ...t4rest } = t4;
   ok(JSON.stringify(t4rest) === JSON.stringify(pre) && t4alt === 500, "#P2b core: adding an alternate system to that quote changes only alt");
 
@@ -33013,8 +33016,8 @@ import { approvalFingerprint as p2bFingerprint } from "@/lib/approval-snapshot";
   const iTotals = fBody.indexOf("totals(");
   ok(fBody.length > 0 && iStrip >= 0 && iPlace > iStrip && (iTotals < 0 || iStrip < iTotals), "#P2b core fix: moveSystemToEstimateAction applies withoutGroupMeta before placeSystemInEstimate / any totals( call (Phase 2b: stripped once)");
   const stamped = { id: "m1", name: "Moved", kind: "materials", mfr: "", freightPct: 0, groupId: "g-b", alternate: true as const, items: [{ id: 1, sku: "S1", desc: "d", qty: 2, unit: "ea", cost: 100, price: 200 }] };
-  const rawT = p2bTotals([stamped] as never, 0);
-  const fixedT = p2bTotals([p2bGroups.withoutGroupMeta(stamped)] as never, 0);
+  const rawT = p2bTotals([stamped] as never);
+  const fixedT = p2bTotals([p2bGroups.withoutGroupMeta(stamped)] as never);
   ok(rawT.grand === 0 && fixedT.grand > 0, "#P2b core fix: a stamped section's sell lands in alt (grand 0) until withoutGroupMeta strips it, then grand > 0");
 }
 
@@ -33113,7 +33116,7 @@ import { renderToStaticMarkup as p2buRender } from "react-dom/server";
     mk("s2", "Rigging", [line(2, 300, 600)]),
     mk("s3", "LED Upgrade", [line(3, 900, 2000)], { groupId: "g-b" }),
   ] as never[], on) as never as Parameters<typeof P2buReviewCost>[0]["sections"];
-  const t = p2buTotals(sections, 0);
+  const t = p2buTotals(sections);
   const html = p2buRender(p2buEl(P2buReviewCost, { sections, totals: t }));
   const iTotal = html.indexOf(">Total<");
   const iAltHead = html.indexOf("Alternates (not in total)");
@@ -33123,7 +33126,7 @@ import { renderToStaticMarkup as p2buRender } from "react-dom/server";
   const inTotalSum = sections.filter((x) => x.alternate !== true).reduce((n, x) => n + p2buSell(x), 0);
   ok(inTotalSum === t.rev + t.fr && t.alt === 2000 && inTotalSum === 1600 && html.slice(iTotal, iAltHead).includes("$1,600.00") && html.slice(iAltHead).includes("$2,000.00"),
     "#P2b build UI: the In-total rows add up to the table's Total (rev + fr), the alternate is in totals.alt only");
-  const noAlt = p2buRender(p2buEl(P2buReviewCost, { sections: p2buNorm(sections, G) as never, totals: p2buTotals(p2buNorm(sections, G) as never, 0) }));
+  const noAlt = p2buRender(p2buEl(P2buReviewCost, { sections: p2buNorm(sections, G) as never, totals: p2buTotals(p2buNorm(sections, G) as never) }));
   ok(!noAlt.includes("Alternates (not in total)") && noAlt.indexOf("LED Upgrade") < noAlt.indexOf(">Total<"), "#P2b build UI: with no alternates the table is unchanged (no Alternates heading, every system above the Total)");
 
   // Source pins.
@@ -35430,8 +35433,9 @@ import { renderToStaticMarkup as p5zMarkup } from "react-dom/server";
     "#P5 final: resolvePackageDoc passes the totals label to its chips");
 
   // (6) Small cleanups.
-  ok(pstep.includes("taxRatePct: TAX_RATE_PCT") && pstep.includes("import { TAX_RATE_PCT, type EstimatorState }") && hook.includes("export const TAX_RATE_PCT = 0;") && !pstep.includes("taxRatePct: 0"),
-    "#P5 final: Build package reads the Estimator's TAX_RATE_PCT instead of a hard-coded 0");
+  // #384: the quote-level TAX_RATE_PCT is retired — the package document reads the groups' sales tax / bond through `t` and `groups`.
+  ok(!pstep.includes("TAX_RATE_PCT") && !hook.includes("TAX_RATE_PCT") && !pstep.includes("taxRatePct") && pstep.includes("({ sections, groups, t, quoteId: quoteId || \"\" })"),
+    "#P5 final (#384): Build package hands the package document the groups and totals — no quote-level tax rate");
   ok(!rd("src/lib/package-doc/seed.ts").includes("intros") && J(p5zSeed({ sections: p5zSections(), groups: [] })) === J(p5zSeed({ sections: p5zSections(), groups: [], ...({ intros: { s2: "x" } } as object) })),
     "#P5 final: seedPackageDoc has no intros parameter (the system's own narrative is the only intro)");
 }
@@ -37867,7 +37871,7 @@ import { customerLines as bnCustomerLines, totals as bnTotals, computeLabor as b
   const nlRows = bnCustomerLines(nl);
   ok(nlRows.length === 1 && !!nlRows[0].item && nlRows[0].ext === bnSellTotal(nl), "#bonus customerLines: no-labor system gets no extra row; the 2% spreads onto its lines");
 
-  const t = bnTotals([w], 0);
+  const t = bnTotals([w]);
   ok(Math.abs(t.rev - bnSellTotal(w)) < 0.005, "#bonus totals: rev includes both bonus lines");
   ok(Math.abs(t.lab - (600 + 105 + 44.1 * (705 / 2205))) < 0.02, "#bonus totals: the 2% splits by the system's labor share; the 5% is labor");
   ok(Math.abs(t.mat + t.lab - t.rev) < 0.005, "#bonus totals: mat + lab = rev");
@@ -37905,7 +37909,7 @@ function bnLeakFixture(): EstimatorSpecSection[] {
   ok(Math.abs(pl[0].unitSell * pl[0].qty - 1500 * bnSellTotal(sections[0]) / 2100) < 0.01, "#bonus leak: parts list still scales the real part to the system price (bonus sell rides on it)");
 
   // The customer document: no bonus word, and the printed grand total is the staff total.
-  const grand = bnTotals(sections, 0).grand;
+  const grand = bnTotals(sections).grand;
   const html = bnRender(bnQdProps({ sections }));
   ok(noBon(html), "#bonus QuoteDocument: no BON- sku and no bonus wording in the rendered document");
   ok(html.includes(bnFmt(grand)), "#bonus QuoteDocument: the printed grand total equals the staff total (" + bnFmt(grand) + ")");
@@ -40141,7 +40145,7 @@ import { repriceForTier as pd366Reprice, isAtTierSeed as pd366AtSeed } from "@/a
     const eb = (s: PD366Section) => s.items.find((x) => x.bonus === "estimator");
     ok(!!pb(base[0]) && !!eb(base[0]) && JSON.stringify(pb(base[0])) === JSON.stringify(pb(disc[0])) && JSON.stringify(eb(base[0])) === JSON.stringify(eb(disc[0])),
       `#366 price: both bonus lines are identical (cost and sell) ${tag}`);
-    const tb = pd366Totals(base, 0), td = pd366Totals(disc, 0);
+    const tb = pd366Totals(base), td = pd366Totals(disc);
     ok(tb.grand === td.grand && tb.rev === td.rev && tb.fr === td.fr && tb.mat === td.mat && tb.lab === td.lab, `#366 price: grand total (and rev / mat / lab / freight) unchanged ${tag}`);
     ok(Math.abs((tb.cost - td.cost) - 960) < 0.005, `#366 price: quote cost drops by exactly 2 × $240 (lines) + 2 × $240 (assemblies) = $960 ${tag}`);
     ok(Math.abs(((td.rev - td.cost) - (tb.rev - tb.cost)) - 960) < 0.005 && pd366Margin(disc[0]) > pd366Margin(base[0]), `#366 price: margin dollars rise by exactly the discounted dollars ${tag}`);
@@ -40212,7 +40216,7 @@ import { rewriteQuoteSpec as pd366Rename } from "@/lib/catalog-rename/rewrite";
      place.includes("...(Object.keys(targetDiscounts).length ? { projectDiscounts: targetDiscounts } : {}) },"),
     "#366 move/copy → existing: the TARGET's map is applied as its bonus lines are derived, and kept on its spec");
   ok(place.includes("const carriedDiscounts = discountsForSections(newSections, sourceDiscounts);") && place.includes("const newSpecSections = applyProjectDiscounts(newSections, carriedDiscounts);") &&
-     place.includes("const t = totals(newSpecSections, 0);") && place.includes("spec: { sections: newSpecSections, mobs: [], ...(Object.keys(carriedDiscounts).length ? { projectDiscounts: carriedDiscounts } : {}) },"),
+     place.includes("const t = totals(newSpecSections);") /* #384: no quote-level tax rate */ && place.includes("spec: { sections: newSpecSections, mobs: [], ...(Object.keys(carriedDiscounts).length ? { projectDiscounts: carriedDiscounts } : {}) },"),
     "#366 move/copy → new: the new estimate carries the source's entries for its SKUs, applies them, and values itself on the discounted cost");
   ok((act.match(/projectDiscounts,\n/g) || []).length >= 2 && /sourceQuoteId: string \| null = null,\n[\s\S]{0,400}projectDiscounts\?: unknown\n\): Promise<MoveSystemResult>/.test(act) && /projectDiscounts\?: unknown\n\): Promise<CopySystemResult>/.test(act),
     "#366 move/copy: both actions take the builder's map and hand it to placeSystemInEstimate");
@@ -40303,7 +40307,7 @@ import { partsListRows as pd366Rows, reviewSheetModel as pd366Model, partsRowNot
   ok(pd366Rows(secs, [], info).every((r) => !r.notes.some((n) => n.startsWith("Project pricing"))), "#366 sheet: without the map (older callers) no note is added");
   ok(pd366Model(secs, [], info, "", pd366D)[0].rows.some((r) => r.source === "Catalog — project discount 12%"), "#366 sheet: reviewSheetModel passes the map through");
   const hook = rd("src/app/(app)/estimator/use-estimator-state.ts");
-  ok(hook.includes("reviewSheetModel(sections, vendorQuotes, info, venueRoomName, projectDiscounts)"), "#366 sheet: More ▾ → Review spreadsheet hands the estimate's discounts to the model");
+  ok(hook.includes("reviewSheetModel(sections, vendorQuotes, info, venueRoomName, projectDiscounts, groups)"), "#366 sheet: More ▾ → Review spreadsheet hands the estimate's discounts to the model");
 }
 
 /* --- #366: the won project keeps "Project pricing to request" --- */
@@ -41455,6 +41459,7 @@ seeded()
   .then(runSuite("settingsRaceBlobChecks", () => settingsRaceBlobChecks(ok)))
   .then(runSuite("settingsRaceFollowupChecks", () => settingsRaceFollowupChecks(ok)))
   .then(runSuite("lineMoveChecks", () => lineMoveChecks(ok)))
+  .then(runSuite("taxBondChecks", () => taxBondChecks(ok)))
   .then(runSuite("liveSavePureChecks", () => liveSavePureChecks(ok)))
   .then(runSuite("liveSaveDbChecks", () => liveSaveDbChecks(ok)))
   .then(runSuite("curvedTrackChecks", () => curvedTrackChecks(ok)))

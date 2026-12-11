@@ -5,7 +5,7 @@ import { boxSaleLaborSystems, boxSaleSaveProblem, isBoxSaleQuoteType, isBoxSaleS
 import { SIDE_OPEN_KEY } from "./estimator-styles";
 import { listReviewCommentsAction } from "./review-actions";
 import type { ReviewComment } from "@/lib/estimate-review/comments";
-import { addGroup, groupBlocks, moveGroupBy, moveSystemBy, moveSystemTo, newGroupId, normalizeSystemOrder, removeGroup, renameGroup, setGroupAlternate, unmarkEdited, withoutBuilt, type SystemGroup } from "@/lib/estimate-groups/groups";
+import { addGroup, groupBlocks, moveGroupBy, moveSystemBy, moveSystemTo, newGroupId, normalizeSystemOrder, removeGroup, renameGroup, setGroupAlternate, setGroupTaxBond, unmarkEdited, withoutBuilt, type SystemGroup } from "@/lib/estimate-groups/groups";
 import type { Dispatch, SetStateAction } from "react";
 import type { QuoteStatus } from "@/lib/stores/quotes";
 import type { QuoteNextStepView } from "@/lib/quote-next-step";
@@ -20,7 +20,8 @@ import { bonusRatesFor, bonusRulesApply, isBonusEligibleQuote, withBonusLines, w
 import { applyProjectDiscounts, parseDiscountPct, projectDiscountsKey, PROJECT_DISCOUNT_NOTE_MAX, type ProjectDiscounts } from "@/lib/project-discounts/rules";
 import type { WonEditField } from "@/app/(app)/quotes/new/handoff";
 import { DISC_LABEL, type SuggestPart } from "./estimator-data";
-import { backSolveExtSell, priceFromUnitSellEdit, repriceAtMarkup, buildLaborItems, computeCurtain, computeLabor, lineMarkupOf, makeLaborRate, repricedAtLineMarkup, round2, clearSellOverride, parseSellOverride, SYSTEM_PRICE_STEP, systemSellTotal, totals, vendorTotalSeed, withPriceRound } from "./pricing";
+import { cleanTaxScope, parsePctInput, withoutTaxScope } from "@/lib/estimate-tax-bond/rules";
+import { backSolveExtSell, priceFromUnitSellEdit, repriceAtMarkup, buildLaborItems, computeCurtain, computeLabor, lineMarkupOf, makeLaborRate, repricedAtLineMarkup, round2, clearSellOverride, parseSellOverride, SYSTEM_PRICE_STEP, systemSellTotal, totals, preTaxTotal, vendorTotalSeed, withPriceRound } from "./pricing";
 import type { PdfToggle } from "./preview-doc";
 import { type CurtainDraft, type CustomDraft, type EstimatorProps, type FixtureDraft, type LaborDraft, type LinesetDraft, type MobDraft, type PipeDraft, type SpecItem, type SpecMob, type SpecSection, type TrackDraft, type TravelLite, type VendorDraft, type VendorLineDraft, type VendorQuote } from "./types";
 import { sectionFreightDefault, applyAutoFreight } from "./freight-default";
@@ -74,8 +75,6 @@ const SELECTION_NOT_SAVED = "Couldn't save package choices.";
 const SAVE_NOT_WRITTEN = "That save did not go through — nothing was written.";
 const STATUS_EDITS_UNSAVED = "That status change did not go through — your latest edits are not saved yet.";
 
-/** Prototype prop taxRatePct defaulted to 0 — kept as a constant. */
-export const TAX_RATE_PCT = 0;
 
 /** #245: freightPct comes from the caller — this runs at module scope (used by
  *  a lazy useState initializer before props are in scope), so it can't read
@@ -934,7 +933,8 @@ export function useEstimatorState(props: EstimatorProps) {
 
   const rate = useMemo(() => makeLaborRate(laborRates), [laborRates]);
   void fixtureRates;
-  const t = useMemo(() => totals(sections, TAX_RATE_PCT), [sections]);
+  // #384: the groups carry the sales tax / bond percentages.
+  const t = useMemo(() => totals(sections, groups), [sections, groups]);
 
   const isInternal = true; // build mode is the internal view (prototype view: 'internal')
   /* One shared line-item grid template — header, item rows and the freight
@@ -1466,7 +1466,8 @@ export function useEstimatorState(props: EstimatorProps) {
           installTimeframe,
           paymentTerms,
           category,
-          value: t.grand,
+          // #384: the stored value is the price before the pass-through sales tax and bond.
+          value: preTaxTotal(t),
           markup: t.markup,
           // A live save never moves status.
           status: isLive ? baseStatus : status,
@@ -2402,6 +2403,16 @@ export function useEstimatorState(props: EstimatorProps) {
     setGroups(next);
     reorderSections(normalizeSystemOrder(sections, next));
   };
+  /** #384: a group's Sales tax % / Bond % box (blank, 0 or junk clears it). Locked on a sent estimate. */
+  const setGroupTaxBondAction = (id: string, field: "taxPct" | "bondPct", raw: string) => {
+    const next = repriceLocked(status) ? groups : setGroupTaxBond(groups, id, { [field]: parsePctInput(raw) });
+    if (next !== groups) setGroups(next);
+  };
+  /** #384: a system's Tax covers choice ("" = equipment + freight, the default). Locked on a sent estimate. */
+  const setTaxScope = (secId: string, raw: string) => {
+    const scope = cleanTaxScope(raw);
+    if (!repriceLocked(status)) updateSection(secId, (sec) => (scope ? (sec.taxScope === scope ? sec : { ...sec, taxScope: scope }) : withoutTaxScope(sec)));
+  };
   /** Removing a group keeps its systems — they become ungrouped. */
   const removeGroupAction = (id: string) => {
     const res = removeGroup(sections, groups, id);
@@ -2508,7 +2519,7 @@ export function useEstimatorState(props: EstimatorProps) {
           manufacturerModelNumber: r.manufacturerModelNumber,
         };
       }
-      const blocks = reviewSheetModel(sections, vendorQuotes, info, venueRoomName, projectDiscounts); // #366: + the project-pricing notes
+      const blocks = reviewSheetModel(sections, vendorQuotes, info, venueRoomName, projectDiscounts, groups); // #366: + the project-pricing notes
       if (!blocks.length) {
         setActionError(null);
         setGateRefused(false);
@@ -3659,6 +3670,8 @@ export function useEstimatorState(props: EstimatorProps) {
     selectSystem,
     setActionError,
     setGroupAlternateAction,
+    setGroupTaxBondAction,
+    setTaxScope,
     setActionNotice,
     setActiveId,
     setAutoHrs,

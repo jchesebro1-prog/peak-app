@@ -7,7 +7,10 @@ import { canResolve, commentsBySection, numberComments, type NumberedComment } f
 import { SIDE_TOGGLE } from "../estimator-styles";
 import type { EstimatorState } from "../use-estimator-state";
 import { linesForSku, ProjectDiscountsCard } from "../project-discounts-card";
-import { fmt, short, systemSellTotal } from "../pricing";
+import { fmt, short, systemSellTotal, systemTaxBond } from "../pricing";
+import { pctText, TAX_BOND_PCT_MAX, taxBondRows } from "@/lib/estimate-tax-bond/rules";
+import TypedField from "../typed-field";
+import type { SystemGroup } from "@/lib/estimate-groups/groups";
 import { vendorAttachmentLoad } from "../types";
 import { ACCENT_INK, ACCENT_SOFT } from "../est-ui";
 import SectionCard from "../section-card";
@@ -52,6 +55,8 @@ export function BuildStep({ s, onOpenNarrative, presentationHref, onOpenPresenta
     isBuilt,
     markBuilt,
     setGroupAlternateAction,
+    setGroupTaxBondAction,
+    setTaxScope,
     setSystemGroup,
     addCurtain,
     addCustomPart,
@@ -397,6 +402,13 @@ export function BuildStep({ s, onOpenNarrative, presentationHref, onOpenPresenta
                 <span style={{ color: "#5b616e" }}>Freight</span>
                 <span style={{ fontFamily: "var(--font-mono)" }}>{fmt(t.fr)}</span>
               </div>
+              {/* #384: pass-through sales tax and bond — in the customer's Total, never in markup or the stored value. */}
+              {taxBondRows(t.taxLines).map((r) => (
+                <div key={r.key} style={{ display: "flex", justifyContent: "space-between", fontSize: 12.5, marginTop: 7 }}>
+                  <span style={{ color: "#5b616e" }}>{r.label}</span>
+                  <span style={{ fontFamily: "var(--font-mono)" }}>{fmt(r.amount)}</span>
+                </div>
+              ))}
               {(t.alt ?? 0) > 0 && (
                 <div style={{ display: "flex", justifyContent: "space-between", fontSize: 12.5, marginTop: 7, color: "#8c919c" }}>
                   <span>Alternates (not in total)</span>
@@ -520,6 +532,15 @@ export function BuildStep({ s, onOpenNarrative, presentationHref, onOpenPresenta
                       {b.group.alternate && <span style={ALT_SUFFIX}>{ALT_HEADING_SUFFIX}</span>}
                     </span>
                     <span style={{ display: "flex", alignItems: "center", gap: 10, flexShrink: 0 }}>
+                      {isInternal && (
+                        <GroupRateBoxes
+                          group={b.group}
+                          locked={repriceLocked(status)}
+                          onSet={(field, raw) => {
+                            if (groupId) setGroupTaxBondAction(groupId, field, raw);
+                          }}
+                        />
+                      )}
                       <AlternateToggle
                         alternate={b.group.alternate}
                         groupName={b.group.name}
@@ -579,6 +600,9 @@ export function BuildStep({ s, onOpenNarrative, presentationHref, onOpenPresenta
                     bonusNotFigured={bonusOn && bonusNotFigured(sec)}
                     bonusControls={!isBonusEligibleQuote({ source: initial.bonusSource, quoteType: initial.bonusQuoteType }) ? null : repriceLocked(status) ? "locked" : "edit"}
                     onSetBonusRemoved={(kind, removed) => setBonusRemoved(sec.id, kind, removed)}
+                    taxBond={systemTaxBond(sec, groups)}
+                    taxScopeControl={!b.group || b.group.taxPct == null ? null : repriceLocked(status) ? "locked" : "edit"}
+                    onSetTaxScope={(value) => setTaxScope(sec.id, value)}
                     onInc={inc}
                     onDec={dec}
                     onSetQty={setQty}
@@ -932,6 +956,33 @@ const ALT_SUFFIX: CSSProperties = {
   textTransform: "none",
   color: ACCENT_INK,
 };
+
+/**
+ * #384 — a group's Sales tax % and Bond % boxes. Blank = none. A typed value
+ * commits on a pause (TypedField), so the live save and Undo pick it up.
+ */
+function GroupRateBoxes({ group, locked, onSet }: { group: SystemGroup; locked: boolean; onSet: (field: "taxPct" | "bondPct", raw: string) => void }) {
+  const box = (field: "taxPct" | "bondPct", label: string) => {
+    const shown = group[field] != null ? pctText(group[field] as number) : "";
+    const style: CSSProperties = { width: 46, fontFamily: "var(--font-mono)", fontSize: 11.5, border: "1px solid #dfe2e8", borderRadius: 6, padding: "2px 5px", textAlign: "right", background: locked ? "#f4f5f7" : "#fff", color: "#3a3f4a" };
+    return (
+      <label style={{ display: "inline-flex", alignItems: "center", gap: 4, fontSize: 10.5, fontWeight: 600, color: "#8c919c", whiteSpace: "nowrap" }}>
+        {label}
+        {locked ? (
+          <input type="text" value={shown} disabled readOnly title={REVISE_FIRST} aria-label={`${group.name}: ${label}`} style={{ ...style, cursor: "not-allowed" }} />
+        ) : (
+          <TypedField inputMode="decimal" shown={shown} onCommit={(v) => onSet(field, v)} title={`${label} for every system in this group (0–${TAX_BOND_PCT_MAX}; blank = none)`} aria-label={`${group.name}: ${label}`} style={style} />
+        )}
+      </label>
+    );
+  };
+  return (
+    <span style={{ display: "inline-flex", alignItems: "center", gap: 8, flexShrink: 0 }}>
+      {box("taxPct", "Sales tax %")}
+      {box("bondPct", "Bond %")}
+    </span>
+  );
+}
 
 /**
  * Phase 2b — a group's In total | Alternate switch: two small segmented

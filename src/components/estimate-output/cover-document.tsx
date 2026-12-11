@@ -85,6 +85,13 @@ export default function CoverDocument(p: CoverDocumentProps) {
               {p.summary && <p style={{ margin: "12pt 0", whiteSpace: "pre-line" }}>{p.summary}</p>}
 
               <div className="cov-totals" style={{ borderTop: "1px solid #111", paddingTop: "6pt", marginTop: "6pt" }}>
+                {/* #384: sales tax and bond are their own lines above the Total. */}
+                {(p.totals.taxBond || []).map((r) => (
+                  <div key={r.label} style={row}>
+                    <span>{r.label}</span>
+                    <span>{r.price}</span>
+                  </div>
+                ))}
                 <div style={{ ...row, fontWeight: 700, fontSize: "12pt" }}>
                   <span>{p.totals.totalLabel}</span>
                   <span>{p.totals.total}</span>

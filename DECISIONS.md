@@ -14089,3 +14089,53 @@ Jeff, Dec 10, asked for one line between System markup and ACCTs combining labor
 - Package sell's formula sums System cost, System markup, ACCTs and Freight and skips the new row: labor is already inside cost and markup, so adding it would count it twice.
 - Default taken: the row always prints, 0 with no note on a system without labor, so every block has the same six rows.
 - No migration, no env var.
+
+## D1354. Sales tax and bond are percentages on the system group, derived every time (#384, 2026-12-10)
+
+Jeff, Dec 10: tax and bond per system group, each its own package line.
+
+- `SystemGroup` gains optional `taxPct` / `bondPct` (`src/lib/estimate-groups/groups.ts`; `sanitizeGroups` keeps a finite value > 0 and ≤ 25, to 3 decimals; the key is absent otherwise, never 0). A system gains optional `taxScope: "all" | "none"` (absent = equipment + freight).
+- Pure rules in `src/lib/estimate-tax-bond/rules.ts` (no imports). Nothing is stored as a line: `systemTaxBond(sec, groups)` (`pricing.ts`) works both out from the percentages each time.
+- `totals(sections, groups)` replaces the dormant quote-level `taxRatePct`: `t.tax`, new `t.bond`, `t.grand = rev + fr + tax + bond`, and `t.taxLines` (per group) for printing. `TAX_RATE_PCT` and the `taxRatePct` prop are gone. With no percentage every figure and document is byte-identical.
+- No migration, no env var.
+
+## D1355. The tax base is the system price minus totals()'s own labor share (#384, 2026-12-10)
+
+- The system price is `systemSellTotal` as before: rounded up to the next $25, or the typed price. Tax and bond come after and are never re-rounded.
+- Everything = the price; Not taxed = 0; Equipment + freight = price − labor. The labor share is `systemLaborSell(sec)`, which runs the same loop `totals()` uses (`lineTotals`) over the one system, so it includes the labor share of the 2% estimator line and of the $25 / typed-price adjustment and agrees with `t.lab` to the cent.
+- Sales tax = round2(base × taxPct ÷ 100). Optional lines are in neither the price nor the base.
+
+## D1356. Bond is taken on price + sales tax and is not itself taxed (#384, 2026-12-10)
+
+Bond = round2((price + tax) × bondPct ÷ 100). Package price = price + tax + bond, exact to the cent.
+
+## D1357. The stored value excludes tax and bond; the customer's Total includes them (#384, 2026-12-10)
+
+- `Quote.value` = `preTaxTotal(t)` in the Estimator's save and in Move / Copy system; the server's `reconcileEstimatorValue` recomputes without groups, so a posted value that includes tax is replaced.
+- Internal (unchanged, before tax and bond): Quotes hub, pipeline, reports, review limits (base value and largest alternate), markup, the 5% / 2% bonuses, `Quote.bonusRecord`, Internal review's cost summary.
+- Customer-facing (with tax and bond): the Estimator header Total, the PDF / online estimate, the package page, the Cover PDF, the package document's price table and grand-total chip.
+- Default taken: the approval snapshot (`approval-snapshot.ts`) appends each rated system's percentages and Tax covers choice, so a change makes an in-app approval stale; an estimate with no percentage keeps its key. Auto-limit approvals follow the stored value and are not re-asked.
+- Default taken: on a sent / won / lost estimate the boxes are disabled and the save keeps the stored percentages and Tax covers choices (`keepStoredTaxBond`) until it is revised, like bonus removals (#375).
+
+## D1358. An alternate's tax and bond stay with its own listed price (#384, 2026-12-10)
+
+- `systemListedPrice(sec, groups)`: an In-total system lists its plain price (its tax and bond print above the Total); an alternate lists price + tax + bond.
+- Used by `t.alt`, the PDF's Alternates block (group subtotal, band price, plus the alternate's own Sales tax / Bond rows), the cover and package page Alternates lists, and the package document's price line, chip and table row for an alternate.
+- Default taken: the review limit still compares the alternate's price before tax and bond.
+
+## D1359. Project discounts do not change the tax base (#384, 2026-12-10)
+
+A #366 project discount lowers Peak's cost on a SKU and never the sell, so there is no discounted price: tax and bond are taken on the same system price either way. Nothing to build.
+
+## D1360. Where tax and bond print (#384, 2026-12-10)
+
+- One rule, `taxBondRows(t.taxLines)`: "Sales tax (5.5%)" then "Bond (1.5%)" per group, zero amounts left out, percent without trailing zeros; with more than one group each label ends " — <group name>".
+- Printed above the Total by the estimate document (narrative and BOM layouts, box goods sales), the package page, the Cover PDF (`totals.taxBond`, present only when there is any) and the package document's price table.
+- Default taken: the package page's scope picker prices each In-total scope with its own tax and bond, so the selected total is what the client would pay.
+- Review spreadsheet / Review tab: Sales tax and Bond closing rows after Freight only for a system whose group carries that percentage (so other workbooks are unchanged); Package sell's formula adds those cells.
+
+## D1361. Tax covers is kept only where it means something (#384, 2026-12-10)
+
+- A save keeps `taxScope` only when valid and the system's group carries a sales tax % (`settleTaxScopes`).
+- A system leaving the estimate (Move / Copy to another estimate, Load system, the system library) drops it with its group (`withoutGroupMeta`). Moving lines to another estimate lands them in a new ungrouped system, so it carries none.
+- Default taken: changing Tax covers does not clear a system's Built mark (it is group meta, like a move between groups).

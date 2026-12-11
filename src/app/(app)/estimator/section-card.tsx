@@ -17,6 +17,8 @@ import {
   systemSellTotal,
   systemSellWarning,
 } from "./pricing";
+import type { SystemTaxBond } from "./pricing";
+import { systemTaxBondRows, TAX_SCOPE_OPTIONS } from "@/lib/estimate-tax-bond/rules";
 import { isBonusItem, type BonusKind } from "@/lib/estimate-bonus/flags";
 import { removedBonusKinds } from "@/lib/estimate-bonus/rules";
 import { isMovableLine } from "@/lib/estimate-line-move/move";
@@ -181,6 +183,12 @@ export type SectionCardProps = {
    *  (sent / won / lost — Revise first). */
   bonusControls?: "edit" | "locked" | null;
   onSetBonusRemoved?: (kind: BonusKind, removed: boolean) => void;
+  /** #384: this system's sales tax and bond from its group's percentages (absent / zeros = none). */
+  taxBond?: SystemTaxBond;
+  /** #384: the Tax covers select — null = hidden (the group has no sales tax %); "locked" = shown disabled
+   *  (sent / won / lost — Revise first). */
+  taxScopeControl?: "edit" | "locked" | null;
+  onSetTaxScope?: (value: string) => void;
   onInc: (id: number) => void;
   onDec: (id: number) => void;
   onSetQty: (id: number, v: string) => void;
@@ -751,6 +759,39 @@ export default function SectionCard(p: SectionCardProps) {
                   {sellWarning && (
                     <div style={{ fontSize: 10.5, fontWeight: 500, color: "#b4543a", maxWidth: 260 }}>
                       {sellWarning.text}
+                    </div>
+                  )}
+                  {/* #384: the group's sales tax and bond on this system — pass-through, added after the price. */}
+                  {p.taxScopeControl && p.onSetTaxScope && (
+                    <label style={{ display: "flex", alignItems: "center", justifyContent: "flex-end", gap: 6, fontSize: 10.5, color: "#8c919c" }}>
+                      Tax covers
+                      <select
+                        value={sec.taxScope || ""}
+                        disabled={p.taxScopeControl === "locked"}
+                        title={p.taxScopeControl === "locked" ? REVISE_FIRST : "What this group's sales tax is taken on for this system"}
+                        aria-label="Tax covers"
+                        onClick={(e) => e.stopPropagation()}
+                        onChange={(e) => p.onSetTaxScope?.(e.target.value)}
+                        style={{ fontSize: 11, border: "1px solid #dfe2e8", borderRadius: 6, padding: "2px 4px", background: "#fff", color: "#3a3f4a", cursor: p.taxScopeControl === "locked" ? "not-allowed" : "pointer" }}
+                      >
+                        {TAX_SCOPE_OPTIONS.map((o) => (
+                          <option key={o.value || "default"} value={o.value}>
+                            {o.label}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  )}
+                  {p.taxBond && (p.taxBond.tax > 0 || p.taxBond.bond > 0) && (
+                    <div style={{ fontSize: 10.5, color: "#5b616e", textAlign: "right", lineHeight: 1.55 }}>
+                      {systemTaxBondRows(p.taxBond).map((r) => (
+                        <div key={r.key}>
+                          {r.label} <span style={{ fontFamily: "var(--font-mono)" }}>{fmt(r.amount)}</span>
+                        </div>
+                      ))}
+                      <div style={{ fontWeight: 600, color: "#3a3f4a" }}>
+                        Package price <span style={{ fontFamily: "var(--font-mono)" }}>{fmt(p.taxBond.total)}</span>
+                      </div>
                     </div>
                   )}
                 </div>

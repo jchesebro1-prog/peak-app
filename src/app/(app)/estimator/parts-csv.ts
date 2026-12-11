@@ -1,5 +1,6 @@
 import { lineModel, partModel } from "@/lib/catalog-rename/sku";
-import { computeMob, hasSellOverride, isSystemLine, lineExtSellOf, systemFreight, systemItemsRev, systemSellAdjustment, systemSellTotal } from "./pricing";
+import { computeMob, hasSellOverride, isSystemLine, lineExtSellOf, systemFreight, systemItemsRev, systemSellAdjustment, systemSellTotal, systemTaxBond, type SystemTaxBond, type TaxBondGroup } from "./pricing";
+import { pctText } from "@/lib/estimate-tax-bond/rules";
 import { laborGroupRecord } from "./labor-group";
 import type { SpecItem, SpecSection, VendorQuote } from "./types";
 import { isBonusItem, isEstimatorBonusItem, isPackageBonusItem } from "@/lib/estimate-bonus/flags";
@@ -609,8 +610,9 @@ export function reviewLaborRows(section: SpecSection, defaultRoom = ""): PartsLi
 }
 
 /** One system's block of the Review spreadsheet (#363, #377): its listed rows, then
- *  its closing rows (System cost, System markup, Combined labor (#383), ACCTs, Freight, Package sell).
- *  `price` is what the system actually sells for (`systemSellTotal`). */
+ *  its closing rows (System cost, System markup, Combined labor (#383), ACCTs, Freight, then (#384) Sales tax
+ *  and Bond when its group carries them, Package sell).
+ *  `price` is what the system actually sells for (`systemSellTotal`), before sales tax and bond. */
 export type ReviewSheetBlock = {
   sectionId: string;
   system: string;
@@ -618,7 +620,26 @@ export type ReviewSheetBlock = {
   rows: PartsListRow[];
   fees: SystemFees;
   price: number;
+  /** #384: the system's sales tax and bond — present only when its group carries a percentage. They are
+   *  added after `price` (Package sell = price + tax + bond). */
+  taxBond?: SystemTaxBond;
 };
+
+/** #384: the Review spreadsheet's Sales tax / Bond closing rows for a block — one per percentage its group
+ *  carries (none for an untaxed system, so its block is exactly what it was), the percent and base in Notes. */
+export function reviewTaxBondRows(block: Pick<ReviewSheetBlock, "price" | "taxBond">): Array<{ key: "tax" | "bond"; label: string; amount: number; note: string }> {
+  const tb = block.taxBond;
+  if (!tb) return [];
+  const out: Array<{ key: "tax" | "bond"; label: string; amount: number; note: string }> = [];
+  if (tb.taxPct != null) out.push({ key: "tax", label: "Sales tax", amount: tb.tax, note: `${pctText(tb.taxPct)}% of ${reviewMoney(tb.base)}` });
+  if (tb.bondPct != null) out.push({ key: "bond", label: "Bond", amount: tb.bond, note: `${pctText(tb.bondPct)}% of ${reviewMoney(tb.price + tb.tax)}${tb.taxPct != null ? " (price + sales tax)" : ""}` });
+  return out;
+}
+
+/** #384: what Package sell shows — the system's price plus its sales tax and bond. */
+export function reviewPackageSell(block: Pick<ReviewSheetBlock, "price" | "taxBond">): number {
+  return block.taxBond ? block.taxBond.total : block.price;
+}
 
 /** The Review spreadsheet's model (#363, #374): one block per system that lists at least one row, in the
  *  estimate's order — the parts list's own rows and exclusions (alternates, option / labor / bonus / Rewards
@@ -630,7 +651,9 @@ export function reviewSheetModel(
   info: Record<string, PartInfo>,
   defaultRoom = "",
   /** #366: the estimate's project discounts. */
-  discounts: ProjectDiscounts = {}
+  discounts: ProjectDiscounts = {},
+  /** #384: the estimate's groups (sales tax / bond percentages). */
+  groups: readonly TaxBondGroup[] = []
 ): ReviewSheetBlock[] {
   const bySection = new Map<string, PartsListRow[]>();
   for (const r of partsListRows(sections, vendorQuotes, info, defaultRoom, discounts)) {
@@ -647,6 +670,7 @@ export function reviewSheetModel(
     seen.add(section.id);
     const rows = [...(bySection.get(section.id) || []), ...reviewLaborRows(section, defaultRoom)];
     if (rows.length === 0) continue;
+    const tb = systemTaxBond(section, groups);
     out.push({
       sectionId: section.id,
       system: section.name,
@@ -654,6 +678,7 @@ export function reviewSheetModel(
       rows,
       fees: systemFees(section),
       price: systemSellTotal(section),
+      ...(tb.taxPct != null || tb.bondPct != null ? { taxBond: tb } : {}),
     });
   }
   return out;

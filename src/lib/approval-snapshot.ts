@@ -2,7 +2,7 @@
  * #284 — what an approval was granted against, and whether the quote still
  * matches it (spec §2). Approvals hold through wording edits (descriptions,
  * narrative, notes, terms) and go stale when the sell total or the priced
- * line set changes. Staleness is DERIVED, never stored — the same principle
+ * line set changes — or (#384) a sales tax / bond % or a Tax covers choice. Staleness is DERIVED, never stored — the same principle
  * as D92's approvalIsStale for consulting phases.
  *
  * Pure and CLIENT-SAFE (no imports).
@@ -33,7 +33,19 @@ function fnv1a(text: string): string {
 
 function linesKeyOf(spec: unknown): string {
   const rows: string[] = [];
-  const sp = (spec && typeof spec === "object" ? spec : {}) as { sections?: unknown; lines?: unknown };
+  const sp = (spec && typeof spec === "object" ? spec : {}) as { sections?: unknown; lines?: unknown; groups?: unknown };
+  // #384: a group's sales tax / bond % change what the customer pays (never the stored value), so each
+  // system in a rated group appends them and its Tax covers choice — an estimate with no percentage
+  // keeps every row exactly (existing approvals stay valid).
+  const rated = new Map<string, string>();
+  if (Array.isArray(sp.groups)) {
+    for (const g of sp.groups as Array<Record<string, unknown>>) {
+      if (!g || typeof g !== "object" || typeof g.id !== "string") continue;
+      const tax = n(g.taxPct);
+      const bond = n(g.bondPct);
+      if ((tax && tax !== "0") || (bond && bond !== "0")) rated.set(g.id, Math.round(Number(g.taxPct || 0) * 1000) / 1000 + "/" + Math.round(Number(g.bondPct || 0) * 1000) / 1000);
+    }
+  }
   if (Array.isArray(sp.sections)) {
     for (const sec of sp.sections as Array<Record<string, unknown>>) {
       if (!sec || typeof sec !== "object") continue;
@@ -42,6 +54,8 @@ function linesKeyOf(spec: unknown): string {
       // stamp keeps its pre-2b row exactly (existing approvals stay valid).
       const secRow = ["sec", s(sec.kind), n(sec.freightPct), n(sec.sellOverride)];
       if (sec.alternate === true) secRow.push("alt", b(sec.alternate));
+      const rates = typeof sec.groupId === "string" ? rated.get(sec.groupId) : undefined;
+      if (rates) secRow.push("tb", rates, s(sec.taxScope));
       rows.push(secRow.join("|"));
       const items = Array.isArray(sec.items) ? (sec.items as Array<Record<string, unknown>>) : [];
       for (const it of items) {

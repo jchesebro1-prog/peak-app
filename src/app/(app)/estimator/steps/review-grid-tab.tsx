@@ -39,7 +39,7 @@ const NOTES_COL = 13;
  * never shows anything to the client.
  */
 export function ReviewGridTab({ s }: { s: EstimatorState }) {
-  const { exportReviewSheet, projectDiscounts, reviewBusy, sections, vendorQuotes, venueRoomName } = s;
+  const { exportReviewSheet, groups, projectDiscounts, reviewBusy, sections, vendorQuotes, venueRoomName } = s;
   // Catalog facts (manufacturer, model number) for the SKUs on the estimate; re-read only when that list changes.
   const skuKey = useMemo(() => partsListSkus(sections).join("\n"), [sections]);
   const [info, setInfo] = useState<{ key: string; parts: Record<string, PartInfo> } | null>(null);
@@ -67,8 +67,8 @@ export function ReviewGridTab({ s }: { s: EstimatorState }) {
   }, [skuKey]);
 
   const blocks = useMemo(
-    () => (info ? reviewGrid(reviewSheetModel(sections, vendorQuotes, info.parts, venueRoomName, projectDiscounts)) : []),
-    [info, sections, vendorQuotes, venueRoomName, projectDiscounts]
+    () => (info ? reviewGrid(reviewSheetModel(sections, vendorQuotes, info.parts, venueRoomName, projectDiscounts, groups)) : []),
+    [info, sections, vendorQuotes, venueRoomName, projectDiscounts, groups]
   );
   const hasAlternates = sections.some((sec) => sec.alternate === true);
 

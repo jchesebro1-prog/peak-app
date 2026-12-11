@@ -12,7 +12,7 @@ import { saveProductParagraphAction } from "../narrative-actions";
 import { seedPackageDoc } from "@/lib/package-doc/seed";
 import type { PackageDocCtx } from "@/lib/package-doc/resolve";
 import type { PackageDocApi } from "@/lib/package-doc/insert";
-import { TAX_RATE_PCT, type EstimatorState } from "../use-estimator-state";
+import type { EstimatorState } from "../use-estimator-state";
 
 /** Screen-reader-only text (an aria-label on a plain span isn't reliably announced). */
 const VISUALLY_HIDDEN: CSSProperties = {
@@ -130,7 +130,7 @@ export function PackageNarrativeTab({ s, active, presentationHref, onOpenPresent
     },
     [packageDocFlushRef]
   );
-  const docCtx = useMemo<PackageDocCtx>(() => ({ sections, t, quoteId: quoteId || "", taxRatePct: TAX_RATE_PCT }), [sections, t, quoteId]);
+  const docCtx = useMemo<PackageDocCtx>(() => ({ sections, groups, t, quoteId: quoteId || "" }), [sections, groups, t, quoteId]);
   const { setRow: setLibraryRow, rows: libraryRows } = kpLib;
   /** Save to product: the narrative column's action (create permission, stale
    *  check), then the cached library row follows (saved row, or the newer

@@ -34,7 +34,7 @@ export type CoverDocumentProps = {
   summary: string;
   /** `creditLabel` / `creditAmount` (always null) and `rewardsLine` (always "") are vestigial — Rewards was removed;
    *  the keys stay so the stored JSON baselines stay byte-identical. Nothing prints them. */
-  totals: { creditLabel: null; creditAmount: null; totalLabel: string; total: string; rewardsLine: string; standingLines: string[] };
+  totals: { creditLabel: null; creditAmount: null; totalLabel: string; total: string; rewardsLine: string; standingLines: string[]; /** #384: the Sales tax / Bond lines above the Total (absent when none). */ taxBond?: Array<{ label: string; price: string }> };
   options: Array<{ label: string; desc: string; reason: string; price: string }>;
   /** Estimator Phase 2b — present only when the quote has printed alternates
    *  (always shown then, whatever the Options toggle). */
@@ -133,6 +133,7 @@ export function coverDocumentPropsFor(input: CoverInput): CoverDocumentProps {
       total: fmt(t.total),
       rewardsLine: t.rewardsLine,
       standingLines: t.standingLines,
+      ...(t.taxBond ? { taxBond: t.taxBond.map((r) => ({ label: r.label, price: fmt(r.amount) })) } : {}),
     },
     options: addOptions(d).map((o) => ({ label: o.label, desc: o.desc, reason: o.reason, price: fmt(o.price) })),
     ...(alternates.length ? { alternates } : {}),

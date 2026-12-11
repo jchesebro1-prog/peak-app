@@ -1,8 +1,9 @@
 import type { SpecSection } from "@/app/(app)/estimator/types";
 import type { QuoteDocumentProps } from "@/app/(app)/estimator/quote-document";
-import { fmt, lineExtSellOf, systemSellTotal } from "@/app/(app)/estimator/pricing";
+import { fmt, lineExtSellOf, systemListedPrice, systemSellTotal } from "@/app/(app)/estimator/pricing";
 import { alternateGroupsForPrint, systemPrintsInBody } from "@/app/(app)/estimator/quote-document-view";
 import { narrativeBlocks, printableKeyProducts, type NarrativeBlock, type PrintableKeyProduct } from "@/app/(app)/estimator/narrative";
+import { taxBondRows } from "@/lib/estimate-tax-bond/rules";
 import { COVER_TEXT_MAX, cleanPlainText, effectiveDiscipline, type ScopeDiscipline } from "./fields";
 
 /**
@@ -13,7 +14,8 @@ import { COVER_TEXT_MAX, cleanPlainText, effectiveDiscipline, type ScopeDiscipli
  * A scope is a system the document prints (systemPrintsInBody — the same set
  * and order as QuoteDocument's bands, D-a); its price is systemSellTotal
  * (freight, a typed sell and $25 rounding inside). Nothing re-prices. R1:
- * Σ scope prices = t.grand (tax is 0).
+ * Σ scope prices + the #384 Sales tax / Bond lines (coverTotals.taxBond) =
+ * t.grand.
  * Estimator Phase 2b: a scope is an In-total system only — an Alternate
  * group's systems (`alternate: true`) are never in t.grand, so they list
  * separately (alternateScopes) and R1 still holds.
@@ -86,14 +88,14 @@ export type AlternateScope = { groupId: string; name: string; price: number; sys
 
 /** Estimator Phase 2b — the Alternates list (cover, package page): one entry
  *  per Alternate group with at least one printed system, in document order,
- *  priced Σ systemSellTotal — the estimate PDF's Alternates block
+ *  priced Σ systemListedPrice (its own sales tax and bond inside, #384) — the estimate PDF's Alternates block
  *  (alternateGroupsForPrint), never part of the total. No groups → []. */
 export function alternateScopes(p: Pick<QuoteDocumentProps, "sections" | "groups">): AlternateScope[] {
   return alternateGroupsForPrint(p.sections || [], p.groups).map((ag) => ({
     groupId: ag.group.id,
     name: ag.group.name,
     price: ag.subtotal,
-    systems: ag.sections.map((sec) => ({ id: sec.id, name: sec.name || "", price: systemSellTotal(sec) })),
+    systems: ag.sections.map((sec) => ({ id: sec.id, name: sec.name || "", price: systemListedPrice(sec, p.groups) })),
   }));
 }
 
@@ -133,17 +135,19 @@ export function addOptions(p: Pick<QuoteDocumentProps, "sections" | "pdfOptions"
 }
 
 /** `rewardsLine` is vestigial (the Rewards program was removed): always "", kept so stored props stay byte-identical. */
-export type CoverTotals = { totalLabel: string; total: number; rewardsLine: string; standingLines: string[] };
+export type CoverTotals = { totalLabel: string; total: number; rewardsLine: string; standingLines: string[]; /** #384: the Sales tax / Bond lines above the Total (absent when none). */ taxBond?: Array<{ label: string; amount: number }> };
 
 /** R1: the totals lines exactly where QuoteDocument prints them. */
 export function coverTotals(p: Pick<QuoteDocumentProps, "t" | "sections" | "isPortalCatalog" | "standingLines">): CoverTotals {
   // Phase 2b: an alternate's POR line never touches the Total (as the PDF).
   const anyPor = !!p.isPortalCatalog && (p.sections || []).some((sec) => sec.alternate !== true && sec.items.some((it) => !it.option && it.por));
+  const rows = taxBondRows(p.t.taxLines);
   return {
     totalLabel: anyPor ? "Total (excludes items pending price)" : "Total",
     total: p.t.grand,
     rewardsLine: "",
     standingLines: (p.standingLines || []).map((l) => l.trim()).filter(Boolean),
+    ...(rows.length ? { taxBond: rows.map((r) => ({ label: r.label, amount: r.amount })) } : {}),
   };
 }
 

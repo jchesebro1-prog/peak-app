@@ -1,10 +1,10 @@
-import { isAdjustmentRow, partsRowItemName, partsRowNotes, reviewCombinedLabor, reviewMoney, type ReviewSheetBlock } from "./parts-csv";
+import { isAdjustmentRow, partsRowItemName, partsRowNotes, reviewCombinedLabor, reviewMoney, reviewPackageSell, reviewTaxBondRows, type ReviewSheetBlock } from "./parts-csv";
 import { packageSellExtra, REVIEW_SHEET_HEADER, subtotalLabels } from "./review-sheet-xlsx";
 
 /** Internal review's on-screen grid (#378, Jeff 2026-11-23) — the Review
  *  spreadsheet (review-sheet-xlsx.ts) as rows for the screen: the same model
  *  (`reviewSheetModel`), the same fourteen columns in the same order, and
- *  under each system the same six closing rows. Every number is the value the
+ *  under each system the same closing rows (six, plus #384's Sales tax / Bond when the group carries them). Every number is the value the
  *  spreadsheet's formula would show. Pure: no React, no server imports. */
 
 export const REVIEW_GRID_COLUMNS: readonly string[] = REVIEW_SHEET_HEADER;
@@ -33,7 +33,7 @@ export type ReviewGridRow = {
 };
 
 /** A closing row: its label sits under Description, its amount under Ext Sell. */
-export type ReviewGridClosingRow = { key: "cost" | "markup" | "labor" | "accts" | "freight" | "sell"; label: string; amount: string; notes: string; rule: boolean };
+export type ReviewGridClosingRow = { key: "cost" | "markup" | "labor" | "accts" | "freight" | "tax" | "bond" | "sell"; label: string; amount: string; notes: string; rule: boolean };
 
 export type ReviewGridBlock = { sectionId: string; system: string; rows: ReviewGridRow[]; closing: ReviewGridClosingRow[] };
 
@@ -89,7 +89,9 @@ export function reviewGridBlock(block: ReviewSheetBlock): ReviewGridBlock {
       { key: "labor", label: labels.labor, amount: reviewMoney(labor.sell), notes: labor.note, rule: false },
       { key: "accts", label: labels.accts, amount: reviewMoney(block.fees.accts), notes: "", rule: false },
       { key: "freight", label: labels.freight, amount: reviewMoney(block.fees.freight), notes: "", rule: false },
-      { key: "sell", label: labels.sell, amount: reviewMoney(block.price), notes: extra.note, rule: true },
+      // #384: Sales tax / Bond, only when the system's group carries them.
+      ...reviewTaxBondRows(block).map((r): ReviewGridClosingRow => ({ key: r.key, label: r.label, amount: reviewMoney(r.amount), notes: r.note, rule: false })),
+      { key: "sell", label: labels.sell, amount: reviewMoney(reviewPackageSell(block)), notes: extra.note, rule: true },
     ],
   };
 }

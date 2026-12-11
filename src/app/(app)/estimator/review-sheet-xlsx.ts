@@ -1,5 +1,5 @@
 import type { Worksheet } from "exceljs";
-import { isAdjustmentRow, partsRowItemName, partsRowNotes, reviewCombinedLabor, reviewMoney, type ReviewSheetBlock } from "./parts-csv";
+import { isAdjustmentRow, partsRowItemName, partsRowNotes, reviewCombinedLabor, reviewMoney, reviewPackageSell, reviewTaxBondRows, type ReviewSheetBlock } from "./parts-csv";
 
 /** The Estimator's "Review spreadsheet" (#363, Jeff 2026-10-22) — the parts
  *  list (and, since #374, each system's labor rows: man-hours, travel, shop,
@@ -8,7 +8,9 @@ import { isAdjustmentRow, partsRowItemName, partsRowNotes, reviewCombinedLabor, 
  *  on the line's own sell (before freight, rounding and bonuses), and under
  *  each system five bold rows (#377, Jeff 2026-11-06) — System cost, System
  *  markup, ACCTs (both bonuses, combined), Freight and Package sell, the system's
- *  price, with any round-up or typed-price adjustment named in its Notes.
+ *  price, with any round-up or typed-price adjustment named in its Notes. #384: a
+ *  system whose group carries a sales tax / bond % gets Sales tax and Bond rows
+ *  after Freight, and Package sell includes them.
  *  exceljs is imported on demand, so it never lands in the Estimator's main
  *  bundle; the module touches the DOM only inside `downloadReviewSheet`.
  *  Every text cell is written as a string, never a formula. */
@@ -131,11 +133,14 @@ function writeBlocks(ws: Worksheet, blocks: ReviewSheetBlock[]): void {
     subtotal(labels.labor, labor.indexes.length ? { formula: labor.indexes.map((i) => `${COL.extSell}${first + i}`).join("+"), result: labor.sell } : 0, labor.note, false);
     subtotal(labels.accts, block.fees.accts, "", false);
     subtotal(labels.freight, block.fees.freight, "", false);
+    // #384: Sales tax and Bond — only for a system whose group carries them; pass-through, added into Package sell.
+    const taxBond = reviewTaxBondRows(block);
+    for (const r of taxBond) subtotal(r.label, r.amount, r.note, false);
     const extra = packageSellExtra(block, sellSum);
     // Offset 2 is Combined labor: never summed.
-    const sum = [0, 1, 3, 4].map((i) => `${COL.extSell}${closing + i}`).join("+");
+    const sum = [0, 1, 3, 4, ...taxBond.map((_, i) => 5 + i)].map((i) => `${COL.extSell}${closing + i}`).join("+");
     const tail = Math.abs(extra.amount) < 0.005 ? "" : `${extra.amount < 0 ? "-" : "+"}${Math.abs(extra.amount).toFixed(2)}`;
-    subtotal(labels.sell, { formula: `${sum}${tail}`, result: block.price }, extra.note, true);
+    subtotal(labels.sell, { formula: `${sum}${tail}`, result: reviewPackageSell(block) }, extra.note, true);
   });
   ws.views = [{ state: "frozen", ySplit: 1 }];
   ws.autoFilter = { from: { row: 1, column: 1 }, to: { row: 1, column: REVIEW_SHEET_HEADER.length } };

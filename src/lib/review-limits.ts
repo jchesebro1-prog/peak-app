@@ -234,8 +234,8 @@ function limitOf(v: unknown): ReviewLimit | null {
  * Jeff 2026-10-15 #6 — the largest Alternate group's price on an Estimator
  * quote: the alternate systems (`sec.alternate`, stamped from their group)
  * summed per group (`groupId`; an ungrouped alternate is its own group) by
- * systemSellTotal — the price the PDF's Alternates block prints — and the
- * biggest one taken. No alternates (or no `spec.sections`) → 0. Pure.
+ * systemSellTotal — the alternate's price before its #384 sales tax and bond
+ * (pass-through, like the stored value) — and the biggest one taken. No alternates (or no `spec.sections`) → 0. Pure.
  */
 export function largestAlternateTotal(spec: unknown): number {
   const secs = spec && typeof spec === "object" ? (spec as { sections?: unknown }).sections : null;

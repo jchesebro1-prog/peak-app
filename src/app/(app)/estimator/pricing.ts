@@ -3,6 +3,7 @@ import { ceilToStep, PRICE_OVERRIDE_MAX, typedPriceWarning, type PriceWarning } 
 import { isEstimatorBonusItem, isPackageBonusItem } from "@/lib/estimate-bonus/flags";
 import { normalCostOf } from "@/lib/project-discounts/rules";
 import { MARKUP_MAX, DEFAULT_MARKUP, sellAt } from "@/lib/markup";
+import { cleanPct, cleanTaxScope, taxBondFor, type TaxBondAmounts, type TaxBondLine } from "@/lib/estimate-tax-bond/rules";
 import {
   DISC_LABEL,
   FIXTURES,
@@ -295,18 +296,30 @@ export type QuoteTotals = {
   opt: number;
   rev: number;
   cost: number;
+  /** #384: Σ sales tax of the In-total systems (per group %, see systemTaxBond). 0 when no group carries one. */
   tax: number;
+  /** #384: Σ bond of the In-total systems. 0 when no group carries one. */
+  bond: number;
+  /** What the customer pays: rev + fr + tax + bond. The stored Quote.value is preTaxTotal(t). */
   grand: number;
-  /** (rev − cost) ÷ cost — markup on cost (#367). */
+  /** (rev − cost) ÷ cost — markup on cost (#367). Tax and bond are pass-through: never in it. */
   markup: number;
   /** #267: the systems' price adjustments (typed sells + $25 rounding), already inside rev/mat/lab. */
   adj?: number;
-  /** Phase 2b: Σ systemSellTotal of the alternate systems (`sec.alternate`) — shown, never part of
-   *  rev/cost/mat/lab/fr/opt/adj/tax/grand. Present only when the quote has an alternate system. */
+  /** Phase 2b: Σ price of the alternate systems (`sec.alternate`) — shown, never part of
+   *  rev/cost/mat/lab/fr/opt/adj/tax/bond/grand. #384: each alternate's price here includes its own
+   *  sales tax and bond (systemListedPrice). Present only when the quote has an alternate system. */
   alt?: number;
+  /** #384: the tax / bond per group, in group order (In-total systems only) — what the totals block
+   *  prints (taxBondRows). Present only when some group has a non-zero tax or bond. */
+  taxLines?: TaxBondLine[];
 };
 
-export function totals(sections: SpecSection[], taxRatePct: number): QuoteTotals {
+/** #384: the groups totals() reads the sales tax / bond percentages from (SystemGroup fits). */
+export type TaxBondGroup = { id: string; name?: string; taxPct?: number; bondPct?: number };
+
+/** The sums totals() builds from the lines — no tax, no bond, no alternates' price. */
+function lineTotals(sections: SpecSection[]) {
   let mat = 0,
     lab = 0,
     fr = 0,
@@ -314,14 +327,12 @@ export function totals(sections: SpecSection[], taxRatePct: number): QuoteTotals
     rev = 0,
     cost = 0,
     adjSum = 0,
-    altSum = 0,
     anyAlt = false;
   for (const sec of sections) {
     // Phase 2b: an alternate system (priced separately) adds its own price to
     // `alt` and NOTHING else — no lines, options, freight or sell adjustment.
     if (sec.alternate === true) {
       anyAlt = true;
-      altSum += systemSellTotal(sec);
       continue;
     }
     let secMat = 0,
@@ -368,8 +379,98 @@ export function totals(sections: SpecSection[], taxRatePct: number): QuoteTotals
       adjSum += adj;
     }
   }
-  const taxRate = (taxRatePct ?? 0) / 100;
-  const tax = (rev + fr) * taxRate;
+  return { mat, lab, fr, opt, rev, cost, adjSum, anyAlt };
+}
+
+/**
+ * #384: the labor share of ONE system's price — exactly what totals() adds to
+ * `lab` for it (labor lines, plus the labor share of the estimator-bonus line
+ * and of the #267 adjustment), because it IS that loop run over the one system.
+ * An alternate is split the same way an In-total system would be.
+ */
+export function systemLaborSell(sec: SpecSection): number {
+  if (sec.alternate !== true) return lineTotals([sec]).lab;
+  const { alternate: _a, ...rest } = sec;
+  void _a;
+  return lineTotals([rest]).lab;
+}
+
+export type SystemTaxBond = TaxBondAmounts & {
+  /** The system's price before tax and bond (systemSellTotal). */
+  price: number;
+  taxPct?: number;
+  bondPct?: number;
+};
+
+/**
+ * #384: one system's sales tax and bond from its group's percentages
+ * (estimate-tax-bond/rules.ts). The price is systemSellTotal as always — the
+ * $25 round-up happens BEFORE tax and bond and nothing is rounded after. A
+ * system outside a group, or in a group with no percentage, gets neither and
+ * `total` is its price exactly.
+ */
+export function systemTaxBond(sec: SpecSection, groups: readonly TaxBondGroup[] | null | undefined): SystemTaxBond {
+  const price = systemSellTotal(sec);
+  const g = sec.groupId && groups ? groups.find((x) => x.id === sec.groupId) : undefined;
+  const taxPct = g ? cleanPct(g.taxPct) : undefined;
+  const bondPct = g ? cleanPct(g.bondPct) : undefined;
+  if (taxPct == null && bondPct == null) return { price, base: 0, tax: 0, bond: 0, total: price };
+  const scope = cleanTaxScope(sec.taxScope);
+  // Only the default scope (equipment + freight) needs the labor share.
+  const labor = taxPct != null && scope == null ? systemLaborSell(sec) : 0;
+  return { price, ...taxBondFor({ price, labor, taxPct, bondPct, scope }), ...(taxPct != null ? { taxPct } : {}), ...(bondPct != null ? { bondPct } : {}) };
+}
+
+/**
+ * #384: the price a system is LISTED at on a customer document. An In-total
+ * system lists its own price (its tax and bond print as their own lines above
+ * the Total); an alternate is not in the Total, so its listed price carries
+ * its own sales tax and bond.
+ */
+export function systemListedPrice(sec: SpecSection, groups: readonly TaxBondGroup[] | null | undefined): number {
+  return sec.alternate === true ? systemTaxBond(sec, groups).total : systemSellTotal(sec);
+}
+
+/** #384: the estimate's value as stored (Quote.value — pipeline, reports, review limits, bonuses):
+ *  the customer's Total without the pass-through sales tax and bond. */
+export function preTaxTotal(t: Pick<QuoteTotals, "grand" | "tax"> & { bond?: number }): number {
+  const pass = t.tax + (t.bond ?? 0);
+  return pass === 0 ? t.grand : round2(t.grand - pass);
+}
+
+/**
+ * The quote's totals. `groups` (spec.groups) carries the #384 sales tax / bond
+ * percentages; without it (or with none set) tax and bond are 0 and every
+ * figure is what it always was.
+ */
+export function totals(sections: SpecSection[], groups?: readonly TaxBondGroup[] | null): QuoteTotals {
+  const { mat, lab, fr, opt, rev, cost, adjSum, anyAlt } = lineTotals(sections);
+  const rated = (groups || []).filter((g) => g && (cleanPct(g.taxPct) != null || cleanPct(g.bondPct) != null));
+  let tax = 0,
+    bond = 0,
+    altSum = 0;
+  const taxLines: TaxBondLine[] = [];
+  if (anyAlt) for (const sec of sections) if (sec.alternate === true) altSum += rated.length ? systemTaxBond(sec, rated).total : systemSellTotal(sec);
+  for (const g of rated) {
+    let gTax = 0,
+      gBond = 0;
+    for (const sec of sections) {
+      if (sec.alternate === true || sec.groupId !== g.id) continue;
+      const tb = systemTaxBond(sec, rated);
+      gTax += tb.tax;
+      gBond += tb.bond;
+    }
+    gTax = round2(gTax);
+    gBond = round2(gBond);
+    if (gTax === 0 && gBond === 0) continue;
+    tax += gTax;
+    bond += gBond;
+    const taxPct = cleanPct(g.taxPct);
+    const bondPct = cleanPct(g.bondPct);
+    taxLines.push({ groupId: g.id, name: g.name || "", ...(taxPct != null ? { taxPct } : {}), ...(bondPct != null ? { bondPct } : {}), tax: gTax, bond: gBond });
+  }
+  tax = round2(tax);
+  bond = round2(bond);
   return {
     mat,
     lab,
@@ -378,10 +479,12 @@ export function totals(sections: SpecSection[], taxRatePct: number): QuoteTotals
     rev,
     cost,
     tax,
-    grand: rev + fr + tax,
+    bond,
+    grand: rev + fr + tax + bond,
     markup: cost > 0 ? (rev - cost) / cost : 0,
     adj: round2(adjSum),
     ...(anyAlt ? { alt: round2(altSum) } : {}),
+    ...(taxLines.length ? { taxLines } : {}),
   };
 }
 
@@ -435,7 +538,7 @@ export function negativeLineProblem(sections: unknown): string | null {
 /**
  * #242 final — the value a saved Estimator quote carries is the server's own
  * figure, never a client-posted one: the review-limit gate auto-approves on
- * the stored value. Recomputes totals() (tax 0, as the builder does) over a
+ * the stored value. Recomputes totals() (no groups: the stored value never includes #384 sales tax or bond) over a
  * numerically coerced copy of the posted sections; a posted value within a
  * cent of it is kept as posted (rounding), anything else is replaced by the
  * recomputed value and markup. Pure — the save action calls it.
@@ -461,7 +564,7 @@ export function reconcileEstimatorValue(
           extSellOverride: typeof it.extSellOverride === "number" && Number.isFinite(it.extSellOverride) ? it.extSellOverride : undefined,
         })),
     }));
-  const t = totals(safe, 0);
+  const t = totals(safe);
   const grand = n(t.grand);
   const pv = posted.value;
   if (typeof pv === "number" && Number.isFinite(pv) && Math.abs(pv - grand) <= 0.01) {

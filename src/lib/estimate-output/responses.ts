@@ -1,6 +1,6 @@
 import type { SpecSection } from "@/app/(app)/estimator/types";
 import type { SystemGroup } from "@/lib/estimate-groups/groups";
-import { fmt } from "@/app/(app)/estimator/pricing";
+import { fmt, systemTaxBond } from "@/app/(app)/estimator/pricing";
 import { cleanText } from "@/lib/document-files";
 import { permsFor } from "@/lib/team";
 import { alternateScopes, outputScopes } from "./scopes";
@@ -105,7 +105,14 @@ export function alternateScopeLabel(groupName: string, systemName: string): stri
  *  Alternate group's systems, flagged `alternate: true`. `sections` must be
  *  normalised (stamped) against `groups` — no groups, no alternates. */
 export function responseScopes(sections: SpecSection[], groups?: SystemGroup[]): ResponseScope[] {
-  const inTotal: ResponseScope[] = outputScopes({ sections }).map((s) => ({ id: s.id, name: s.name, price: s.price, priceLabel: fmt(s.price) }));
+  // #384: a chosen scope's price carries its own sales tax and bond, so the selected total is what the
+  // client would pay (all In-total scopes = the estimate's Total). No percentage → the scope's price exactly.
+  const byId = new Map(sections.map((sec) => [sec.id, sec]));
+  const inTotal: ResponseScope[] = outputScopes({ sections }).map((s) => {
+    const sec = byId.get(s.id);
+    const price = sec ? systemTaxBond(sec, groups).total : s.price;
+    return { id: s.id, name: s.name, price, priceLabel: fmt(price) };
+  });
   const alts: ResponseScope[] = alternateScopes({ sections, groups }).flatMap((g) =>
     g.systems.map((s) => ({ id: s.id, name: alternateScopeLabel(g.name, s.name), price: s.price, priceLabel: fmt(s.price), alternate: true as const }))
   );

@@ -11,7 +11,11 @@
  * reference, so callers can cheaply detect a no-op with `===`.
  */
 
-export type SystemGroup = { id: string; name: string; alternate: boolean };
+import { cleanGroupRates } from "@/lib/estimate-tax-bond/rules";
+
+/** #384: `taxPct` / `bondPct` — the group's sales tax and bond percentages
+ *  (key absent = none, never 0). */
+export type SystemGroup = { id: string; name: string; alternate: boolean; taxPct?: number; bondPct?: number };
 
 export const GROUP_NAME_MAX = 80;
 export const GROUPS_MAX = 20;
@@ -42,7 +46,7 @@ export function sanitizeGroups(raw: unknown): SystemGroup[] {
     const r = e as Record<string, unknown>;
     if (typeof r.id !== "string" || !GROUP_ID_RE.test(r.id) || seen.has(r.id)) continue;
     seen.add(r.id);
-    out.push({ id: r.id, name: cleanName(r.name), alternate: r.alternate === true });
+    out.push({ id: r.id, name: cleanName(r.name), alternate: r.alternate === true, ...cleanGroupRates(r) });
   }
   return out;
 }
@@ -184,6 +188,25 @@ export function setGroupAlternate(groups: SystemGroup[], id: string, alternate: 
   return groups.map((g, i) => (i === at ? { ...g, alternate: want } : g));
 }
 
+/**
+ * #384: set (or clear, with undefined) a group's sales tax % and / or bond %.
+ * Only the keys present in `patch` change. Same reference when nothing did.
+ */
+export function setGroupTaxBond(groups: SystemGroup[], id: string, patch: { taxPct?: number | undefined; bondPct?: number | undefined }): SystemGroup[] {
+  const at = groups.findIndex((g) => g.id === id);
+  if (at < 0) return groups;
+  const g = groups[at];
+  const want = cleanGroupRates({
+    taxPct: "taxPct" in patch ? patch.taxPct : g.taxPct,
+    bondPct: "bondPct" in patch ? patch.bondPct : g.bondPct,
+  });
+  if (want.taxPct === g.taxPct && want.bondPct === g.bondPct) return groups;
+  const { taxPct: _t, bondPct: _b, ...rest } = g;
+  void _t;
+  void _b;
+  return groups.map((x, i) => (i === at ? { ...rest, ...want } : x));
+}
+
 export function moveGroupBy(groups: SystemGroup[], id: string, delta: -1 | 1): SystemGroup[] {
   const at = groups.findIndex((g) => g.id === id);
   const to = at + delta;
@@ -204,13 +227,15 @@ export function removeGroup<S extends Grouped>(
   return { sections: normalizeSystemOrder(sections, left), groups: left };
 }
 
-/** A system leaving this estimate carries neither its group, its built flag nor its alternate stamp. */
-export function withoutGroupMeta<S extends { groupId?: string; built?: boolean; alternate?: true }>(sec: S): S {
-  if (!("groupId" in sec) && !("built" in sec) && !("alternate" in sec)) return sec;
-  const { groupId: _g, built: _b, alternate: _a, ...rest } = sec;
+/** A system leaving this estimate carries neither its group, its built flag, its alternate stamp
+ *  nor (#384) its Tax covers choice — that belongs to the group it left. */
+export function withoutGroupMeta<S extends { groupId?: string; built?: boolean; alternate?: true; taxScope?: unknown }>(sec: S): S {
+  if (!("groupId" in sec) && !("built" in sec) && !("alternate" in sec) && !("taxScope" in sec)) return sec;
+  const { groupId: _g, built: _b, alternate: _a, taxScope: _t, ...rest } = sec;
   void _g;
   void _b;
   void _a;
+  void _t;
   return rest as unknown as S;
 }
 

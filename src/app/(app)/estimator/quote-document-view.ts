@@ -1,4 +1,4 @@
-import { systemFreight, systemItemsRev, systemSellTotal } from "./pricing";
+import { systemFreight, systemItemsRev, systemListedPrice, systemSellTotal } from "./pricing";
 import type { SpecSection } from "./types";
 import type { QuoteDocumentProps } from "./quote-document";
 import type { SystemGroup } from "@/lib/estimate-groups/groups";
@@ -47,7 +47,8 @@ export function printedGroupHeadings(
 /** Estimator Phase 2b — the Alternates block: one entry per Alternate group
  *  with at least one printed system (an `alternate: true` system that
  *  systemPrintsInBody), in document order (first printed system), carrying
- *  those printed systems and their Σ systemSellTotal. No groups → []. Pure. */
+ *  those printed systems and their Σ listed price (systemListedPrice — #384: an
+ *  alternate's price carries its own sales tax and bond). No groups → []. Pure. */
 export function alternateGroupsForPrint<S extends SpecSection>(
   sections: S[],
   groups: SystemGroup[] | undefined,
@@ -62,9 +63,9 @@ export function alternateGroupsForPrint<S extends SpecSection>(
     const i = at.get(g.id);
     if (i === undefined) {
       at.set(g.id, out.length);
-      out.push({ group: g, subtotal: systemSellTotal(sec), sections: [sec] });
+      out.push({ group: g, subtotal: systemListedPrice(sec, groups), sections: [sec] });
     } else {
-      out[i].subtotal += systemSellTotal(sec);
+      out[i].subtotal += systemListedPrice(sec, groups);
       out[i].sections.push(sec);
     }
   }
@@ -126,7 +127,7 @@ export function alternatingPhotoSides(keys: readonly string[]): Map<string, "rig
  *  BOM). #364: the quote's Show on BOM switches (pdfOptions.bom*, carried on
  *  the props; absent = on) apply here and nowhere else — Line prices ANDs with
  *  the quote-wide Prices, and Materials / Labor / Freight become the
- *  document's show* flags. System prices, tax and the Total always
+ *  document's show* flags. System prices, sales tax, bond and the Total always
  *  print. #365: `showModels` turns on "Model — Description" for the lines
  *  `bomModelParts` (passed by the caller) can resolve. Pure. */
 export function bomViewProps(p: QuoteDocumentProps): QuoteDocumentProps {

@@ -173,6 +173,13 @@ Account from the user menu. Everything below exists in the code today.
   Combined labor, ACCTs, Freight, Package sell. Combined labor
   (`reviewCombinedLabor`, `parts-csv.ts`) is the Labor (man-hours) + Travel rows
   at sell, information only: Package sell never adds it.
+- **Sales tax and bond per system group** (#384): `SystemGroup.taxPct` /
+  `bondPct`, a system's `taxScope` (absent = equipment + freight). Never lines:
+  `systemTaxBond` / `totals(sections, groups)` (`pricing.ts`, rules in
+  `src/lib/estimate-tax-bond/rules.ts`) derive them after the $25 round-up.
+  `t.grand` includes them; `Quote.value` is `preTaxTotal(t)` — a new writer of
+  `value` must not store `t.grand`. Print through `taxBondRows(t.taxLines)`; an
+  alternate's price is `systemListedPrice`.
 - **The customer document is the BOM estimate** (#379, 2026-11-24): an estimate
   saved in the Estimator carries `Quote.bomEstimate`, and `bomOutputOf` /
   `revisionBomOutput` (`src/lib/estimate-box-sale/rules.ts`) switch the PDF, the

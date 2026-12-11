@@ -300,6 +300,10 @@ export type SpecSection = {
    *  (never false). totals() keeps an alternate out of the grand total (it goes to `alt`). A posted
    *  value is never trusted (sanitizeSectionGroupMeta strips it); a system leaving the estimate drops it. */
   alternate?: true;
+  /** #384: Tax covers — what this system's group sales tax is taken on. Absent = equipment + freight
+   *  (the default); "all" = everything (labor too); "none" = not taxed. Only read when the system's
+   *  group carries a sales tax %; a save drops it anywhere else (settleTaxScopes). */
+  taxScope?: "all" | "none";
   /** #301: the client's goals for this scope (≤ 1,000, plain text). Copied
    *  from the site visit; dropped by Load system (R5). */
   clientGoals?: string;

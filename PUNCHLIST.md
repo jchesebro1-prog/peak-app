@@ -13139,3 +13139,29 @@ Jeff, Dec 10: "I need a line between system markup and ACCTs that is the combine
 **Gates:** tsc 0 errors; eslint 0 errors on the changed files; test:specs exit 0 (10,711 PASS, 0 FAIL); next build passes; test:smoke ALL PASSED. Not opened in Excel or a browser.
 
 **Remaining (Jeff):** download a Review spreadsheet for an estimate with labor and check the row in Excel.
+
+## 384. Sales tax and bond percentages per system group — DONE 2026-12-10 (D1354–D1361)
+
+Jeff, Dec 10: a sales tax % and a bond % set per system group, each showing as its own package line item.
+
+- **Where:** Build step, on each group heading: two boxes, **Sales tax %** and **Bond %** (blank = none, up to 25). Systems outside a group get neither.
+- **Tax covers:** each system in a taxed group has a select: Equipment + freight (default), Everything (labor too), Not taxed.
+- **Math, per system:** the system price is unchanged (still rounded up to the next $25, or the typed price). Sales tax = % of the tax base, to the cent. Bond = % of (price + sales tax), to the cent; the bond is not taxed. Package price = price + tax + bond; nothing is rounded again. Optional lines are never taxed or bonded.
+- **Pass-through:** no markup; not in the 5% / 2% bonuses, the bonus record, markup figures or review limits. They are never stored as lines; they are worked out from the percentages each time.
+- **Total vs value:** the customer's Total (header, PDF, online estimate, package page, Cover PDF) includes tax and bond. The stored estimate value (Quotes hub, pipeline, reports, forecasts, review limits) is the price before them.
+- **Where they print:** "Sales tax (5.5%)" and "Bond (1.5%)" as their own lines above the Total on the estimate PDF and online estimate (BOM layout and box goods sales included), the package page, the Cover PDF and the package document's price table. Two or more groups: one pair per group with the group's name.
+- **Alternates:** an Alternate group's tax and bond stay with that alternate's own listed price (its band shows the two rows); they never touch the Total.
+- **Build card:** under a system's Sell box, Sales tax / Bond lines and a Package price, only when non-zero.
+- **Review spreadsheet and Review tab:** a taxed system gets **Sales tax** and **Bond** rows after Freight (percent and base in Notes) and Package sell includes them. A system with no percentage keeps its six rows.
+- **Sent estimates:** the boxes and Tax covers are locked until the estimate is revised (the server keeps the sent values too). An approval goes stale when a percentage or Tax covers choice changes.
+- **Project discounts (#366):** they lower Peak's cost only, never the price, so tax and bond are taken on the same price with or without them.
+
+**Gates:** tsc 0 errors; eslint 0 errors on the changed files; test:specs exit 0 (10,791 PASS, 0 FAIL, including 80 new tax / bond checks); next build passes. test:smoke not run by the builder. Not checked in a browser, not opened in Excel.
+
+**Remaining (Jeff):**
+- On a real draft: put systems in a group, enter a Sales tax % and a Bond %, and check the Build card, the header Total and the PDF's totals block.
+- Download the Review spreadsheet and check the Sales tax, Bond and Package sell rows in Excel.
+- The Quotes hub and pipeline show the value before tax and bond. Say if the hub should show the customer's Total instead.
+- On the package page, the "choose scopes" picker prices each scope with its own tax and bond, so picking every scope adds up to the Total. The scope cards above it show the price before tax.
+- An approval given under a review limit (auto-approved) is not re-asked when a percentage changes, because the value it is judged on does not move.
+- Not built: tax by state, tax-exempt customers, portal quotes, flame / repair / inspection quotes.

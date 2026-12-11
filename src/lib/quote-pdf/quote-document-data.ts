@@ -20,8 +20,6 @@ import { bomOutputOf } from "@/lib/estimate-box-sale/rules";
  * builder agree. Pure given its inputs; the print route loads them.
  */
 
-/** The Estimator's TAX_RATE_PCT (estimator-client.tsx) — no tax line today. */
-const TAX_RATE_PCT = 0;
 
 /** #245 — the standing lines a portal-catalog quote prints (global
  *  constraints, verbatim). Kept here (not in the server-only
@@ -142,8 +140,8 @@ export function quoteDocumentDataFor(
     // re-validated on read (an invalid one is null = today's output).
     document: sanitizePackageDoc(spec?.document),
     vendorQuotes,
-    t: totals(sections, TAX_RATE_PCT),
-    taxRatePct: TAX_RATE_PCT,
+    // #384: the groups (same spec — live quote or frozen revision) carry the sales tax / bond percentages.
+    t: totals(sections, groups),
     ...normalizePdfOptions(q.pdfOptions),
     paymentTerms,
     isPortalCatalog: q.source === "portal-catalog",

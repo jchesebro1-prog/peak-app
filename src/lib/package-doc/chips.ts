@@ -1,4 +1,4 @@
-import { fmt, systemSellTotal } from "@/app/(app)/estimator/pricing";
+import { fmt, systemListedPrice, type TaxBondGroup } from "@/app/(app)/estimator/pricing";
 import type { SpecItem, SpecSection } from "@/app/(app)/estimator/types";
 import type { ChipKind, PDChip } from "./types";
 import { isBonusItem } from "@/lib/estimate-bonus/flags";
@@ -14,6 +14,8 @@ import { isBonusItem } from "@/lib/estimate-bonus/flags";
 
 export type ChipCtx = {
   sections: readonly SpecSection[];
+  /** #384: the quote's groups — an alternate system's price carries its own sales tax and bond. */
+  groups?: readonly TaxBondGroup[] | null;
   /** QuoteTotals (only `grand` is read). */
   t?: { grand: number } | null;
   quoteId?: string | null;
@@ -65,7 +67,7 @@ export function resolveChip(chip: PDChip | PDChip["attrs"], ctx: ChipCtx): strin
   switch (a?.kind) {
     case "systemPrice": {
       const sec = findSection(ctx.sections, ref);
-      return sec ? fmt(systemSellTotal(sec)) : null;
+      return sec ? fmt(systemListedPrice(sec, ctx.groups)) : null;
     }
     case "systemName": {
       const sec = findSection(ctx.sections, ref);

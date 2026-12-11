@@ -1,4 +1,5 @@
-import { fmt, systemSellTotal, type QuoteTotals } from "@/app/(app)/estimator/pricing";
+import { fmt, systemListedPrice, type QuoteTotals, type TaxBondGroup } from "@/app/(app)/estimator/pricing";
+import { taxBondRows } from "@/lib/estimate-tax-bond/rules";
 import { keyProductHeading } from "@/app/(app)/estimator/narrative";
 import { systemPrintsInBody } from "@/app/(app)/estimator/quote-document-view";
 import type { SpecSection } from "@/app/(app)/estimator/types";
@@ -28,10 +29,10 @@ import { nextLastSide, resolveAutoAlign, type Side } from "./photo-sides";
  *     placeholder → none
  *   productImage (#312) → the same photo source (photos[sku] → the line's
  *     kind placeholder) with its own align / width; no source → dropped
- *   systemTotal → the system's name + systemSellTotal (alternate systems
+ *   systemTotal → the system's name + its listed price (systemListedPrice; alternate systems
  *     flagged); a missing system → dropped
- *   priceTable → printed In-total systems (name · systemSellTotal), the tax
- *     row, Total = t.grand — the totals block's numbers;
+ *   priceTable → printed In-total systems (name · systemSellTotal), the #384
+ *     Sales tax / Bond rows, Total = t.grand — the totals block's numbers;
  *     printed alternates listed separately ("priced separately")
  */
 
@@ -40,7 +41,8 @@ export type PackageDocCtx = {
   t: QuoteTotals;
   /** The printed estimate number (QuoteDocument's quoteId) — the quoteNumber chip. */
   quoteId: string;
-  taxRatePct?: number;
+  /** #384: the quote's groups — an alternate's listed price carries its own sales tax and bond. */
+  groups?: readonly TaxBondGroup[] | null;
   /** The totals block's Total label ("Total (excludes items pending price)" on a portal POR quote). */
   totalLabel?: string;
   /** sku → photo (data URI for print, a scoped photo route on the web). */
@@ -74,7 +76,7 @@ function inline(content: readonly PDInline[] | undefined, ctx: PackageDocCtx): R
       out.push({ t: "text", text: n.text, ...(marks.has("bold") ? { bold: true as const } : {}), ...(marks.has("italic") ? { italic: true as const } : {}) });
     } else if (n.type === "hardBreak") out.push({ t: "br" });
     else if (n.type === "chip") {
-      const v = resolveChip(n, { sections: ctx.sections, t: ctx.t, quoteId: ctx.quoteId, totalLabel: ctx.totalLabel });
+      const v = resolveChip(n, { sections: ctx.sections, groups: ctx.groups, t: ctx.t, quoteId: ctx.quoteId, totalLabel: ctx.totalLabel });
       if (v) out.push({ t: "chip", text: v });
     }
   }
@@ -150,11 +152,12 @@ export function productImageOf(b: PDProductImage, ctx: Pick<PackageDocCtx, "sect
 /** The live price table — the same numbers as QuoteDocument's totals block. */
 export function priceTableOf(ctx: PackageDocCtx): RPriceTable {
   const secs = Array.isArray(ctx.sections) ? ctx.sections : [];
-  const row = (s: SpecSection): RPriceRow => ({ name: s.name || "", price: fmt(systemSellTotal(s)) });
+  const row = (s: SpecSection): RPriceRow => ({ name: s.name || "", price: fmt(systemListedPrice(s, ctx.groups)) });
   return {
     t: "price",
     rows: secs.filter((s) => s && s.alternate !== true && systemPrintsInBody(s)).map(row),
-    extra: ctx.t.tax > 0 ? [{ name: `Sales tax (${ctx.taxRatePct ?? 0}%)`, price: fmt(ctx.t.tax) }] : [],
+    // #384: one Sales tax / Bond row per group that carries them, above the Total.
+    extra: taxBondRows(ctx.t.taxLines).map((r) => ({ name: r.label, price: fmt(r.amount) })),
     totalLabel: ctx.totalLabel || "Total",
     total: fmt(ctx.t.grand),
     alternates: secs.filter((s) => s && s.alternate === true && systemPrintsInBody(s)).map(row),
@@ -163,9 +166,9 @@ export function priceTableOf(ctx: PackageDocCtx): RPriceTable {
 
 /** A system's live price line, or null when the system is gone or does not
  *  print in the body (zero revenue / hidden — the price table skips it too). */
-export function systemTotalOf(sectionId: unknown, ctx: Pick<PackageDocCtx, "sections">): RSysTotal | null {
+export function systemTotalOf(sectionId: unknown, ctx: Pick<PackageDocCtx, "sections" | "groups">): RSysTotal | null {
   const sec = findSection(ctx.sections, typeof sectionId === "string" ? sectionId : "");
-  return sec && systemPrintsInBody(sec) ? { t: "systotal", name: (sec.name || "").trim() || "Untitled system", price: fmt(systemSellTotal(sec)), alternate: sec.alternate === true } : null;
+  return sec && systemPrintsInBody(sec) ? { t: "systotal", name: (sec.name || "").trim() || "Untitled system", price: fmt(systemListedPrice(sec, ctx.groups)), alternate: sec.alternate === true } : null;
 }
 
 function block(b: PDBlock, ctx: PackageDocCtx): RBlock | null {

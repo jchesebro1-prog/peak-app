@@ -80,7 +80,7 @@ export type PackageViewProps = {
   scopes: PackageScopeView[];
   /** `creditLabel` / `creditAmount` (always null) and `rewardsLine` (always "") are vestigial — Rewards was removed;
    *  the keys stay so the stored JSON baselines stay byte-identical. Nothing prints them. */
-  totals: { creditLabel: null; creditAmount: null; totalLabel: string; total: string; rewardsLine: string; standingLines: string[] };
+  totals: { creditLabel: null; creditAmount: null; totalLabel: string; total: string; rewardsLine: string; standingLines: string[]; /** #384: the Sales tax / Bond lines above the Total (absent when none). */ taxBond?: Array<{ label: string; price: string }> };
   options: Array<{ label: string; desc: string; reason: string; price: string }>;
   /** Estimator Phase 2b — the Alternates card (mirrors the cover's list);
    *  present only when the revision has printed alternates. */
@@ -178,12 +178,13 @@ export function packageViewModel(i: PackageViewInput): PackageViewProps {
       total: fmt(t.total),
       rewardsLine: t.rewardsLine,
       standingLines: t.standingLines,
+      ...(t.taxBond ? { taxBond: t.taxBond.map((r) => ({ label: r.label, price: fmt(r.amount) })) } : {}),
     },
     options: addOptions(d).map((o) => ({ label: o.label, desc: o.desc, reason: o.reason, price: fmt(o.price) })),
     ...(alternates.length ? { alternates } : {}),
     notIncluded: notIncludedItems(i.frozen.notIncluded),
     ...(documentApplies(d.document)
-      ? { document: resolvePackageDoc(d.document, { sections: d.sections, t: d.t, quoteId: d.quoteId, taxRatePct: d.taxRatePct, totalLabel: t.totalLabel, photos: i.photos, models: i.models }) }
+      ? { document: resolvePackageDoc(d.document, { sections: d.sections, groups: d.groups, t: d.t, quoteId: d.quoteId, totalLabel: t.totalLabel, photos: i.photos, models: i.models }) }
       : {}),
   };
   return i.boxSale === true ? boxSalePackageView(model) : model;

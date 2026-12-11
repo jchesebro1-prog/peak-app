@@ -52,7 +52,8 @@ import { sameWholeMarkup } from "@/lib/markup";
 import type { CatalogSearch, PaymentTerms, SpecMob, SpecSection, VendorQuote } from "./types";
 import { blobEnabled, dataUrlToBytes, putBlob, safeName } from "@/lib/blob";
 import { VENDOR_QUOTE_BLOB_PREFIX, ownsVendorQuoteBlobPath } from "@/lib/vendor-quote-file";
-import { negativeLineProblem, reconcileEstimatorValue, sanitizeSystemSell, totals } from "./pricing";
+import { negativeLineProblem, preTaxTotal, reconcileEstimatorValue, sanitizeSystemSell, totals } from "./pricing";
+import { keepStoredTaxBond, settleTaxScopes } from "@/lib/estimate-tax-bond/rules";
 import { normalizePdfOptions, type QuotePdfOptions } from "@/lib/quote-pdf/pdf-options";
 import { markQuotePdfStale, scheduleQuotePdf } from "@/lib/quote-pdf/schedule";
 import { limitToLivePatch, liveSaveRefusal } from "@/lib/estimate-live-save/rules";
@@ -486,11 +487,24 @@ export async function saveQuoteAction(
   // Phase 2a: the groups are sanitised (an older caller without `groups` keeps
   // the stored ones) and the sections normalised. built/groupId
   // are hardened (built only when exactly true, groupId only when a string).
-  const groups = sanitizeGroups(payload.groups ?? (prior?.spec as { groups?: unknown } | null | undefined)?.groups);
+  const postedGroups = sanitizeGroups(payload.groups ?? (prior?.spec as { groups?: unknown } | null | undefined)?.groups);
+  // #384: sales tax / bond change what the customer pays, so a sent / won / lost estimate keeps the percentages and
+  // Tax covers choices it was sent with until it is revised (the bonus-removal rule, #375).
+  const taxBondKept = prior && repriceLocked(prior.status) && Array.isArray(sellSanitizedRaw)
+    ? keepStoredTaxBond(
+        postedGroups,
+        sellSanitizedRaw as SpecSection[],
+        sanitizeGroups((prior.spec as { groups?: unknown } | null | undefined)?.groups),
+        ((prior.spec as { sections?: SpecSection[] } | null | undefined)?.sections || []) as SpecSection[]
+      )
+    : null;
+  const groups = taxBondKept ? taxBondKept.groups : postedGroups;
+  const taxScopedRaw = taxBondKept ? taxBondKept.sections : sellSanitizedRaw;
   // #375: removal flags settle here — an open estimate takes the posted ones, a sent / won / lost one keeps its stored ones.
-  const sellNormalizedRaw = Array.isArray(sellSanitizedRaw)
-    ? settleBonusRemovals(normalizeSystemOrder(sellSanitizedRaw.map(sanitizeSectionGroupMeta), groups), (prior?.spec as { sections?: SpecSection[] } | null | undefined)?.sections, prior ? prior.status : "draft")
-    : sellSanitizedRaw;
+  // #384: `taxScope` is kept only when valid and the system's group carries a sales tax % (settleTaxScopes).
+  const sellNormalizedRaw = Array.isArray(taxScopedRaw)
+    ? settleBonusRemovals(settleTaxScopes(normalizeSystemOrder(taxScopedRaw.map(sanitizeSectionGroupMeta), groups), groups), (prior?.spec as { sections?: SpecSection[] } | null | undefined)?.sections, prior ? prior.status : "draft")
+    : taxScopedRaw;
   // #366: the project discounts are sanitized and stamped here (an unchanged entry keeps who set it and when; a
   // posted by / at is never trusted), then RE-APPLIED to every line and assembly part — so a stale or hand-edited
   // payload can never save a cost that disagrees with the map. Before the bonus lines, which read normal cost.
@@ -967,7 +981,8 @@ async function placeSystemInEstimate(
     // Before the totals below, so value/margin include the bonus.
     // #366: after the target's project discounts are applied (the bonus lines read normal cost).
     const mergedSections = canonicalBonusSections({ source: existing.source, quoteType: existing.quoteType, status: existing.status }, applyProjectDiscounts(appendedRaw, targetDiscounts), await loadBonusRates());
-    const t = totals(mergedSections, 0);
+    // #384: no groups — the stored value never includes sales tax or bond (pass-through).
+    const t = totals(mergedSections);
     // The browser supplies these rows: stamp addedAt and drop any company that isn't a live vendor company BEFORE storing / adding parties.
     const priorTargetVq = vendorQuoteRows(existing.vendorQuotes);
     const preparedVq = withoutPdfReads(await prepareVendorQuotesForSave(priorTargetVq, placedVq, Date.now()));
@@ -977,7 +992,7 @@ async function placeSystemInEstimate(
     const updated = await update(target.quoteId, {
       // #366: the target keeps its own project discounts.
       spec: { sections: normalizeSystemOrder(mergedSections, existingGroups), mobs: existingSpec?.mobs || [], groups: existingGroups, ...(existingDoc ? { document: existingDoc } : {}), ...(Object.keys(targetDiscounts).length ? { projectDiscounts: targetDiscounts } : {}) },
-      value: t.grand,
+      value: preTaxTotal(t),
       margin: t.markup,
       ...(carried.length
         ? {
@@ -1023,7 +1038,7 @@ async function placeSystemInEstimate(
     opts.projectDiscounts !== undefined ? mergeDiscountsForSave(storedSourceDiscounts, opts.projectDiscounts, opts.by, Date.now()) : storedSourceDiscounts;
   const carriedDiscounts = discountsForSections(newSections, sourceDiscounts);
   const newSpecSections = applyProjectDiscounts(newSections, carriedDiscounts);
-  const t = totals(newSpecSections, 0);
+  const t = totals(newSpecSections);
   const splitSource: Quote | null = opts.splitFrom ? sourceQuote : null;
   const splitLeadId = splitSource ? await leadIdForCreate(splitSource.leadId) : null;
   let created: Quote;
@@ -1037,7 +1052,7 @@ async function placeSystemInEstimate(
       source: "estimator",
       status: "draft",
       spec: { sections: newSpecSections, mobs: [], ...(Object.keys(carriedDiscounts).length ? { projectDiscounts: carriedDiscounts } : {}) },
-      value: t.grand,
+      value: preTaxTotal(t),
       margin: t.markup,
       owner: opts.owner,
       ...(opts.tier ? { pricingTier: opts.tier.pricingTier, tierMargin: opts.tier.tierMargin } : {}),

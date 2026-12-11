@@ -389,7 +389,7 @@ export async function markupParityChecks(ok: Ok) {
     ok(off.length === 0, `markup parity: a converted "30" labor draft rebuilds misc 4,321.17 / 12,500 / 27,777.77 / 55,555.55 at the margin-era prices${off.length ? " — " + off.join(" | ") : ""}`);
   }
   const secs = SECTIONS as never;
-  const t = totals(secs, 0) as unknown as Record<string, number>;
+  const t = totals(secs) as unknown as Record<string, number>;
   const bt = B.totals as Record<string, number>;
   // Every numeric key in the baseline totals except `margin` (margin-era; compared as a markup just below) and
   // `credit` — the Rewards credit figure, removed 2026-11-23. The baseline recorded $0 of it, so no price is skipped.
