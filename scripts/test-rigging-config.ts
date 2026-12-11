@@ -6,11 +6,13 @@ import {
   type LinesetType, type PipeType,
 } from "../src/lib/rigging-config/types";
 import { pipeQuantities } from "../src/lib/rigging-config/pipe";
+import { stripConnectorLabel, stripDefaultName, stripQuantities, type StripResult, type StripRole } from "../src/lib/rigging-config/connector-strip";
+import { sanitizeStripType, stripTypeInputError, stripTypeProblems, type StripConfig, type StripType } from "../src/lib/rigging-config/types";
 import { linesetTypeInputError, pipeTypeInputError } from "../src/lib/rigging-config/types";
 import { sellAt } from "../src/lib/markup";
 import { defaultLinesPerSet, linesetQuantities } from "../src/lib/rigging-config/lineset";
 import { isConfiguredLine } from "../src/lib/rigging-config/line";
-import { rewriteLinesetTypes, rewritePipeTypes } from "../src/lib/catalog-rename/rewrite";
+import { rewriteLinesetTypes, rewritePipeTypes, rewriteStripTypes } from "../src/lib/catalog-rename/rewrite";
 import type { ResolvedFixtureAssembly } from "../src/lib/fixture-assemblies";
 import type { SpecItem, SpecSection } from "../src/app/(app)/estimator/types";
 import { repriceForTier } from "../src/app/(app)/estimator/tier-reprice";
@@ -102,6 +104,26 @@ function renameChecks(ok: Ok) {
   const ls = rewriteLinesetTypes({ b: { ...LINESET } }, m) as Record<string, LinesetType>;
   ok((ls.b.parts.cable as { sku: string }).sku === "Brand:GAC" && (ls.b.parts.chainWrap as { id: string }).id === "SA-1", "#373 rename: lineset part sources move; assembly ids don't");
   ok(rewritePipeTypes({ a: { ...PIPE } }, new Map()) === null && rewriteLinesetTypes({ b: { ...LINESET } }, new Map()) === null, "#373 rename: nothing moved is null");
+}
+
+function stripChecks(ok: Ok) {
+  const STRIP: StripType = { id: "etc-9900", name: "9900 Series", manufacturer: "ETC", perFootSku: "STRIP-FT", connectors: [{ sku: "CON-L520", label: "L5-20" }, { sku: "CON-SPG" }], bracketSku: "BRKT", bracketSpacingFt: 5, active: true };
+  const sq = (c: Partial<StripConfig> = {}) => stripQuantities({ typeId: "etc-9900", lengthFt: 40, connectorSku: "CON-L520", connectors: 20, qty: 1, ...c }, STRIP);
+  const sqty = (r: StripResult, role: StripRole) => r.rows.find((x) => x.role === role)?.qty ?? 0;
+  ok(!sq().errors.length && sqty(sq(), "perFoot") === 40 && sqty(sq(), "connector") === 20 && sqty(sq(), "bracket") === 9 && sq().outletSpacingIn === 24, "#385 strip: 40' / 20 connectors / 5' spacing = 40 ft, 20 connectors, 9 brackets, 24\" outlets");
+  ok(sqty(sq({ qty: 3 }), "perFoot") === 120 && sqty(sq({ qty: 3 }), "connector") === 60 && sqty(sq({ qty: 3 }), "bracket") === 27, "#385 strip: quantity multiplies every row");
+  ok(sqty(sq({ bracketSpacingFt: 8 }), "bracket") === 6, "#385 strip: a typed spacing overrides the type's");
+  ok(sq({ lengthFt: 40.5 }).errors.length === 1 && sq({ lengthFt: 201 }).errors.length === 1 && sq({ connectors: 0 }).errors.length === 1 && sq({ connectors: 201 }).errors.length === 1 && sq({ circuits: 0 }).errors.length === 1 && sq({ qty: 1.5 }).errors.length === 1, "#385 strip: every limit is an error");
+  ok(sq({ connectorSku: "NOPE" }).errors[0].includes("Estimating Rules → Connector strip types") && sq({ connectorSku: "" }).errors[0] === "Pick a connector.", "#385 strip: the connector must be on the type");
+  ok(sq({ circuits: 24 }).warnings.length === 1 && !sq({ circuits: 24 }).errors.length && !sq({ circuits: 20 }).warnings.length, "#385 strip: more circuits than connectors warns, never blocks");
+  ok(stripDefaultName({ lengthFt: 40, connectors: 20, circuits: 20 }, "L5-20") === "Connector strip 40' · 20 × L5-20 · 20 ckt" && stripDefaultName({ lengthFt: 40, connectors: 20 }, "L5-20") === "Connector strip 40' · 20 × L5-20", "#385 strip: default name");
+  ok(stripConnectorLabel(STRIP, "CON-L520") === "L5-20" && stripConnectorLabel(STRIP, "CON-SPG", "Speakon") === "Speakon" && stripConnectorLabel(STRIP, "CON-SPG") === "CON-SPG", "#385 strip: connector label ladder");
+  ok(stripTypeProblems({ ...STRIP, bracketSku: "STRIP-FT" }).some((p) => p.includes("different parts")) && stripTypeProblems({ ...STRIP, connectors: [] }).length === 1 && stripTypeProblems(STRIP, new Set(["STRIP-FT", "CON-L520", "BRKT"])).some((p) => p.includes("CON-SPG")), "#385 type: problems");
+  ok(sanitizeStripType({ name: "X", active: true })!.active === false && sanitizeStripType({ ...STRIP, connectors: [...STRIP.connectors, { sku: "CON-L520" }] })!.connectors.length === 2, "#385 sanitize: incomplete never active; duplicate connectors dropped");
+  ok(stripTypeInputError({ ...STRIP, bracketSpacingFt: 0 }) === "Enter a bracket spacing." && stripTypeInputError({ ...STRIP, bracketSpacingFt: 41 })!.includes("at most 40") && stripTypeInputError(STRIP) === null, "#385 type: input errors");
+  const sm = new Map([["STRIP-FT", "ETC:Strip"], ["CON-L520", "ETC:L520"]]);
+  const srw = rewriteStripTypes({ a: { ...STRIP }, gone: null }, sm) as Record<string, StripType>;
+  ok(srw.a.perFootSku === "ETC:Strip" && srw.a.connectors[0].sku === "ETC:L520" && srw.a.connectors[0].label === "L5-20" && srw.a.bracketSku === "BRKT" && srw.gone === null && rewriteStripTypes({ a: { ...STRIP } }, new Map()) === null, "#385 rename: strip type SKUs move; nothing moved is null");
 }
 
 /** Inside test:specs only — opens the scratch PGlite. */
@@ -302,6 +324,7 @@ export async function riggingConfigChecks(ok: Ok) {
   engineChecks(ok);
   typeChecks(ok);
   renameChecks(ok);
+  stripChecks(ok);
   pricingChecks(ok);
   readerChecks(ok);
   reviewFixChecks(ok);

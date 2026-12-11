@@ -368,6 +368,18 @@ export function rewritePipeTypes(blob: Record<string, unknown>, m: RenameMap): R
   });
 }
 
+/** #385 — the `connector_strip_types` blob: `perFootSku`, `bracketSku` and each `connectors[].sku`. */
+export function rewriteStripTypes(blob: Record<string, unknown>, m: RenameMap): Record<string, unknown> | null {
+  if (!isRec(blob)) return null;
+  return mapValues(blob, (t) => {
+    if (!isRec(t)) return null;
+    const patch: Rec = fieldPatch(t, ["perFootSku", "bracketSku"], m);
+    const connectors = mapObjs(t.connectors, (c) => swapFields(c, ["sku"], m));
+    if (connectors) patch.connectors = connectors;
+    return overlay(t, patch);
+  });
+}
+
 /** #373 — the `lineset_types` blob: `parts[role].sku` (assembly sources name no SKU). */
 export function rewriteLinesetTypes(blob: Record<string, unknown>, m: RenameMap): Record<string, unknown> | null {
   if (!isRec(blob)) return null;

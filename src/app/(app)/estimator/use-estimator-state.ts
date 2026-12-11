@@ -2817,7 +2817,7 @@ export function useEstimatorState(props: EstimatorProps) {
     if (cfg.kind === "pipe") {
       pipeEditRef.current = { lineId, draft: pipeDraftFromConfig(cfg), readOnly: pipeTypes.some((t) => t.id === cfg.typeId) ? null : saved };
       openInputMethod("pipe", secId);
-    } else {
+    } else if (cfg.kind === "lineset") {
       linesetEditRef.current = { lineId, draft: linesetDraftFromConfig(cfg), readOnly: linesetTypes.some((t) => t.id === cfg.typeId) ? null : saved };
       openInputMethod("lineset", secId);
     }

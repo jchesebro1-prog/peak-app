@@ -38,18 +38,43 @@ export type LinesetType = {
   updatedAt?: number;
 };
 
+/** #385 — one connector a strip type offers; the label is what the picker and line name show. */
+export type StripConnector = { sku: string; label?: string };
+
+/** #385 — a connector strip type: per-foot strip, the connector choices and the bracket. */
+export type StripType = {
+  id: string;
+  name: string;
+  manufacturer: string;
+  perFootSku?: string;
+  /** ≤ 30, unique by sku, order kept. */
+  connectors: StripConnector[];
+  bracketSku?: string;
+  bracketSpacingFt: number;
+  active: boolean;
+  updatedBy?: string;
+  updatedAt?: number;
+};
+
+/** The inputs a strip line stores. Blank circuits / spacing = none / the type's. */
+export type StripConfig = { typeId: string; lengthFt: number; connectorSku: string; connectors: number; qty: number; circuits?: number; bracketSpacingFt?: number; label?: string };
+
 /** The inputs a pipe line stores. Blank spacing = the type's. */
 export type PipeConfig = { typeId: string; runFt: number; qty: number; hangerSpacingFt?: number; label?: string };
 /** The inputs a lineset line stores. Blank lines / allowance = the defaults. */
 export type LinesetConfig = { typeId: string; sets: number; widthFt: number; gridHeightFt: number; linesPerSet?: number; allowanceFt?: number; label?: string };
 /** `SpecItem.rigging`: which configurator reopens the line, and its inputs. */
-export type RiggingConfig = ({ kind: "pipe" } & PipeConfig) | ({ kind: "lineset" } & LinesetConfig);
+export type RiggingConfig = ({ kind: "pipe" } & PipeConfig) | ({ kind: "lineset" } & LinesetConfig) | ({ kind: "strip" } & StripConfig);
 
 export const PIPE_TYPES_BLOB = "pipe_types";
 export const LINESET_TYPES_BLOB = "lineset_types";
 export const RIGGING_TYPE_ID_RE = /^[a-z0-9][a-z0-9-]{0,59}$/;
 export const DEFAULT_PIPE_SPACING_FT = 10;
 export const DEFAULT_CABLE_ALLOWANCE_FT = 10;
+export const STRIP_TYPES_BLOB = "connector_strip_types";
+export const DEFAULT_STRIP_BRACKET_SPACING_FT = 5;
+export const STRIP_TYPES_HREF = "/estimating-rules/connector-strip-types";
+export const STRIP_TYPES_HOME = "Estimating Rules → Connector strip types";
 export const PIPE_TYPES_HREF = "/estimating-rules/pipe-types";
 export const LINESET_TYPES_HREF = "/estimating-rules/lineset-types";
 export const PIPE_TYPES_HOME = "Estimating Rules → Pipe types";
@@ -66,6 +91,8 @@ export const RIGGING_LIMITS = {
   sku: 120,
   assemblyId: 120,
 } as const;
+
+export const STRIP_LIMITS = { lengthFt: 200, connectors: 200, circuits: 200, connectorOptions: 30, bracketSpacingFt: 40, minBracketSpacingFt: 1, label: 40 } as const;
 
 export const LINESET_ROLES: readonly LinesetRole[] = ["cable", "handLine", "termination", "chainWrap"];
 export const LINESET_ROLE_NAMES: Record<LinesetRole, string> = {
@@ -251,4 +278,104 @@ export function pipeTypeSkus(t: Pick<PipeType, "sticks" | "spliceSku" | "clampSk
 /** Every catalog SKU a lineset type names directly (assembly members come with the assembly). */
 export function linesetTypeSkus(t: Pick<LinesetType, "parts">): string[] {
   return [...new Set(Object.values(t.parts).flatMap((s) => (s?.kind === "part" ? [s.sku] : [])))];
+}
+
+// ---- #385 connector strip types ----
+
+function cleanConnectors(v: unknown): StripConnector[] {
+  if (!Array.isArray(v)) return [];
+  const seen = new Set<string>();
+  const out: StripConnector[] = [];
+  for (const e of v) {
+    if (!e || typeof e !== "object" || Array.isArray(e)) continue;
+    const r = e as Record<string, unknown>;
+    const sku = cleanText(r.sku, RIGGING_LIMITS.sku);
+    if (!sku || seen.has(sku)) continue;
+    seen.add(sku);
+    const label = cleanText(r.label, STRIP_LIMITS.label);
+    out.push(label ? { sku, label } : { sku });
+  }
+  return out.slice(0, STRIP_LIMITS.connectorOptions);
+}
+
+/** Everything that stops a strip type being Active; `liveSkus` = the SKUs still in the catalog. Empty = can be active. */
+export function stripTypeProblems(t: Pick<StripType, "perFootSku" | "connectors" | "bracketSku" | "bracketSpacingFt">, liveSkus?: ReadonlySet<string>): string[] {
+  const problems: string[] = [];
+  if (!t.perFootSku) problems.push("Map the per-foot part.");
+  if (!t.connectors.length) problems.push("Add at least one connector.");
+  if (!t.bracketSku) problems.push("Map the bracket part.");
+  if (!(t.bracketSpacingFt > 0)) problems.push("Enter a bracket spacing.");
+  const skus = [t.perFootSku, ...t.connectors.map((c) => c.sku), t.bracketSku].filter((s): s is string => !!s);
+  if (liveSkus) for (const sku of new Set(skus)) if (!liveSkus.has(sku)) problems.push(`${sku} is no longer in the catalog.`);
+  if (new Set(skus).size !== skus.length) problems.push("The per-foot part, connectors and bracket must be different parts.");
+  return problems;
+}
+
+/** The Rules screen's SAVE check on the raw input (the sanitizer stays tolerant). Null = fine. */
+export function stripTypeInputError(raw: unknown): string | null {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const r = raw as Record<string, unknown>;
+  const spacing = num(r.bracketSpacingFt);
+  if (!(Number.isFinite(spacing) && spacing > 0)) return "Enter a bracket spacing.";
+  if (spacing < STRIP_LIMITS.minBracketSpacingFt) return `Bracket spacing is at least ${STRIP_LIMITS.minBracketSpacingFt}'.`;
+  if (spacing > STRIP_LIMITS.bracketSpacingFt) return `Bracket spacing is at most ${STRIP_LIMITS.bracketSpacingFt}'.`;
+  if (Array.isArray(r.connectors)) {
+    if (r.connectors.length > STRIP_LIMITS.connectorOptions) return `A strip type has at most ${STRIP_LIMITS.connectorOptions} connectors.`;
+    const seen = new Set<string>();
+    for (const e of r.connectors) {
+      if (!e || typeof e !== "object" || Array.isArray(e)) continue;
+      const sku = cleanText((e as Record<string, unknown>).sku, RIGGING_LIMITS.sku);
+      if (!sku) continue;
+      if (seen.has(sku)) return "Each connector can only appear once.";
+      seen.add(sku);
+    }
+  }
+  return null;
+}
+
+/** Shape-clean one strip type. `active` survives only when the structural check passes. Null for a non-object. */
+export function sanitizeStripType(raw: unknown): StripType | null {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const r = raw as Record<string, unknown>;
+  const spacing = num(r.bracketSpacingFt);
+  const perFootSku = cleanText(r.perFootSku, RIGGING_LIMITS.sku);
+  const bracketSku = cleanText(r.bracketSku, RIGGING_LIMITS.sku);
+  const t: StripType = {
+    id: typeof r.id === "string" && RIGGING_TYPE_ID_RE.test(r.id) ? r.id : "",
+    name: cleanText(r.name, RIGGING_LIMITS.name),
+    manufacturer: cleanText(r.manufacturer, RIGGING_LIMITS.manufacturer),
+    ...(perFootSku ? { perFootSku } : {}),
+    connectors: cleanConnectors(r.connectors),
+    ...(bracketSku ? { bracketSku } : {}),
+    bracketSpacingFt: Number.isFinite(spacing) && spacing > 0 ? Math.min(spacing, STRIP_LIMITS.bracketSpacingFt) : DEFAULT_STRIP_BRACKET_SPACING_FT,
+    active: false,
+  };
+  t.active = r.active === true && stripTypeProblems(t).length === 0;
+  const by = cleanText(r.updatedBy, 120);
+  const at = num(r.updatedAt);
+  if (by) t.updatedBy = by;
+  if (Number.isFinite(at) && at > 0) t.updatedAt = at;
+  return t;
+}
+
+export const sanitizeStripTypeBlob = (raw: unknown): StripType[] => fromBlob(raw, sanitizeStripType);
+
+/** Every catalog SKU a strip type names — what a page must read from the catalog. */
+export function stripTypeSkus(t: Pick<StripType, "perFootSku" | "connectors" | "bracketSku">): string[] {
+  return [...new Set([t.perFootSku, ...t.connectors.map((c) => c.sku), t.bracketSku].filter((s): s is string => !!s))];
+}
+
+/** Shape-only clean of a stored/posted config. Numbers stay numbers (NaN allowed — stripQuantities reports them). */
+export function sanitizeStripConfig(raw: unknown): StripConfig | null {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const r = raw as Record<string, unknown>;
+  const typeId = cleanText(r.typeId, 60);
+  const connectorSku = cleanText(r.connectorSku, RIGGING_LIMITS.sku);
+  if (!typeId || !connectorSku) return null;
+  const c: StripConfig = { typeId, lengthFt: num(r.lengthFt), connectorSku, connectors: num(r.connectors), qty: num(r.qty) };
+  if (r.circuits != null && r.circuits !== "") c.circuits = num(r.circuits);
+  if (r.bracketSpacingFt != null && r.bracketSpacingFt !== "") c.bracketSpacingFt = num(r.bracketSpacingFt);
+  const label = cleanText(r.label, STRIP_LIMITS.label);
+  if (label) c.label = label;
+  return c;
 }
