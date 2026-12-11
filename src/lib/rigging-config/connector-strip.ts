@@ -22,6 +22,7 @@ export function stripQuantities(config: StripConfig, type: StripType): StripResu
   if (!whole(qty, MAX_TRACK_QTY)) errors.push(`Quantity is a whole number from 1 to ${MAX_TRACK_QTY}.`);
   if (!(typeof spacing === "number" && Number.isFinite(spacing) && spacing > 0)) errors.push("Enter the bracket spacing.");
   else if (spacing < STRIP_LIMITS.minBracketSpacingFt) errors.push(`Bracket spacing is at least ${STRIP_LIMITS.minBracketSpacingFt}'.`);
+  else if (spacing > STRIP_LIMITS.bracketSpacingFt) errors.push(`Bracket spacing is at most ${STRIP_LIMITS.bracketSpacingFt}'.`);
   if (!connectorSku) errors.push("Pick a connector.");
   else if (!type.connectors.some((c) => c.sku === connectorSku)) errors.push(`${connectorSku} isn't a connector on ${type.name} — pick one in ${STRIP_TYPES_HOME}.`);
   if (errors.length) return { rows: [], errors, warnings, outletSpacingIn: null };

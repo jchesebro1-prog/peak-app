@@ -320,7 +320,6 @@ export function stripTypeInputError(raw: unknown): string | null {
   if (spacing < STRIP_LIMITS.minBracketSpacingFt) return `Bracket spacing is at least ${STRIP_LIMITS.minBracketSpacingFt}'.`;
   if (spacing > STRIP_LIMITS.bracketSpacingFt) return `Bracket spacing is at most ${STRIP_LIMITS.bracketSpacingFt}'.`;
   if (Array.isArray(r.connectors)) {
-    if (r.connectors.length > STRIP_LIMITS.connectorOptions) return `A strip type has at most ${STRIP_LIMITS.connectorOptions} connectors.`;
     const seen = new Set<string>();
     for (const e of r.connectors) {
       if (!e || typeof e !== "object" || Array.isArray(e)) continue;
@@ -328,6 +327,7 @@ export function stripTypeInputError(raw: unknown): string | null {
       if (!sku) continue;
       if (seen.has(sku)) return "Each connector can only appear once.";
       seen.add(sku);
+      if (seen.size > STRIP_LIMITS.connectorOptions) return `A strip type has at most ${STRIP_LIMITS.connectorOptions} connectors.`;
     }
   }
   return null;

@@ -3,13 +3,14 @@ import { getMany } from "@/lib/stores/catalog";
 import { listFixtures } from "@/lib/stores/fixtures";
 import { allocateTrackSeriesId } from "@/lib/track-series";
 import {
-  LINESET_TYPES_BLOB, PIPE_TYPES_BLOB, linesetTypeProblems, linesetTypeSkus, pipeTypeProblems, pipeTypeSkus,
+  LINESET_TYPES_BLOB, PIPE_TYPES_BLOB, STRIP_TYPES_BLOB, linesetTypeProblems, linesetTypeSkus, pipeTypeProblems, pipeTypeSkus,
   linesetTypeInputError, pipeTypeInputError, sanitizeLinesetType, sanitizeLinesetTypeBlob, sanitizePipeType, sanitizePipeTypeBlob,
-  type LinesetType, type PipeType,
+  sanitizeStripType, sanitizeStripTypeBlob, stripTypeInputError, stripTypeProblems, stripTypeSkus,
+  type LinesetType, type PipeType, type StripType,
 } from "@/lib/rigging-config/types";
 
 /**
- * Pipe and lineset types (#373): one settings blob each, one key per type id,
+ * Pipe, lineset and connector strip types (#373, #385): one settings blob each, one key per type id,
  * written per key through setBlob's jsonb merge, the Track series idiom. A
  * delete writes `{ [id]: null }`, so a saved line never opens a different type.
  * Starts empty; survives the go-live reset, like every rate blob.
@@ -18,6 +19,7 @@ import {
 const rawBlob = (name: string) => getBlob<Record<string, unknown>>(name, {});
 
 export const listPipeTypes = async (): Promise<PipeType[]> => sanitizePipeTypeBlob(await rawBlob(PIPE_TYPES_BLOB));
+export const listStripTypes = async (): Promise<StripType[]> => sanitizeStripTypeBlob(await rawBlob(STRIP_TYPES_BLOB));
 export const listLinesetTypes = async (): Promise<LinesetType[]> => sanitizeLinesetTypeBlob(await rawBlob(LINESET_TYPES_BLOB));
 
 async function liveSkus(skus: readonly string[]): Promise<Set<string>> {
@@ -82,5 +84,9 @@ export const saveLinesetType = (input: unknown, by: string, now = Date.now()) =>
     linesetTypeInputError,
   );
 
+export const saveStripType = (input: unknown, by: string, now = Date.now()) =>
+  save<StripType>(STRIP_TYPES_BLOB, input, by, now, sanitizeStripType, sanitizeStripTypeBlob, async (t) => stripTypeProblems(t, await liveSkus(stripTypeSkus(t))), stripTypeInputError);
+
 export const deletePipeType = (id: string) => remove(PIPE_TYPES_BLOB, id);
 export const deleteLinesetType = (id: string) => remove(LINESET_TYPES_BLOB, id);
+export const deleteStripType = (id: string) => remove(STRIP_TYPES_BLOB, id);

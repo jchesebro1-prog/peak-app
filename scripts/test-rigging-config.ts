@@ -7,7 +7,7 @@ import {
 } from "../src/lib/rigging-config/types";
 import { pipeQuantities } from "../src/lib/rigging-config/pipe";
 import { stripConnectorLabel, stripDefaultName, stripQuantities, type StripResult, type StripRole } from "../src/lib/rigging-config/connector-strip";
-import { sanitizeStripType, stripTypeInputError, stripTypeProblems, type StripConfig, type StripType } from "../src/lib/rigging-config/types";
+import { sanitizeStripConfig, sanitizeStripType, stripTypeInputError, stripTypeProblems, stripTypeSkus, type StripConfig, type StripType } from "../src/lib/rigging-config/types";
 import { linesetTypeInputError, pipeTypeInputError } from "../src/lib/rigging-config/types";
 import { sellAt } from "../src/lib/markup";
 import { defaultLinesPerSet, linesetQuantities } from "../src/lib/rigging-config/lineset";
@@ -121,6 +121,14 @@ function stripChecks(ok: Ok) {
   ok(stripTypeProblems({ ...STRIP, bracketSku: "STRIP-FT" }).some((p) => p.includes("different parts")) && stripTypeProblems({ ...STRIP, connectors: [] }).length === 1 && stripTypeProblems(STRIP, new Set(["STRIP-FT", "CON-L520", "BRKT"])).some((p) => p.includes("CON-SPG")), "#385 type: problems");
   ok(sanitizeStripType({ name: "X", active: true })!.active === false && sanitizeStripType({ ...STRIP, connectors: [...STRIP.connectors, { sku: "CON-L520" }] })!.connectors.length === 2, "#385 sanitize: incomplete never active; duplicate connectors dropped");
   ok(stripTypeInputError({ ...STRIP, bracketSpacingFt: 0 }) === "Enter a bracket spacing." && stripTypeInputError({ ...STRIP, bracketSpacingFt: 41 })!.includes("at most 40") && stripTypeInputError(STRIP) === null, "#385 type: input errors");
+  ok(sq({ bracketSpacingFt: 41 }).errors.length === 1 && sq({ bracketSpacingFt: 41 }).errors[0] === "Bracket spacing is at most 40'." && !sq({ bracketSpacingFt: 40 }).errors.length, "#385 strip: a typed spacing above 40' is an error");
+  ok(sq({ lengthFt: NaN }).errors.length === 1 && sq({ connectors: NaN }).errors.length === 1, "#385 strip: NaN length and NaN connectors are errors");
+  ok(sanitizeStripConfig({ typeId: "", connectorSku: "X" }) === null && sanitizeStripConfig({ typeId: "a", connectorSku: "" }) === null && sanitizeStripConfig({ typeId: "a" }) === null, "#385 config: null when typeId or connectorSku is missing");
+  const cfg = sanitizeStripConfig({ typeId: "a", connectorSku: "X", lengthFt: 10, connectors: 5, qty: 1, circuits: "", bracketSpacingFt: null })!;
+  ok(cfg && cfg.circuits === undefined && cfg.bracketSpacingFt === undefined && !("circuits" in cfg) && !("bracketSpacingFt" in cfg), "#385 config: blank circuits and spacing are omitted");
+  ok(stripTypeInputError({ ...STRIP, connectors: Array.from({ length: 31 }, (_, i) => ({ sku: "C" + i })) })!.includes("at most 30") && stripTypeInputError({ ...STRIP, connectors: [...Array.from({ length: 30 }, (_, i) => ({ sku: "C" + i })), { sku: "" }, { sku: "  " }] }) === null, "#385 type: more than 30 connectors refused; blank rows don't count");
+  ok(stripTypeInputError({ ...STRIP, connectors: [{ sku: "A" }, { sku: "A" }] }) === "Each connector can only appear once." && stripTypeInputError({ ...STRIP, bracketSpacingFt: 0.5 })!.includes("at least 1"), "#385 type: duplicate connector and spacing below 1 refused");
+  ok(stripTypeSkus(STRIP).join() === "STRIP-FT,CON-L520,CON-SPG,BRKT" && stripTypeSkus({ connectors: [] }).length === 0, "#385 type: stripTypeSkus lists every part once");
   const sm = new Map([["STRIP-FT", "ETC:Strip"], ["CON-L520", "ETC:L520"]]);
   const srw = rewriteStripTypes({ a: { ...STRIP }, gone: null }, sm) as Record<string, StripType>;
   ok(srw.a.perFootSku === "ETC:Strip" && srw.a.connectors[0].sku === "ETC:L520" && srw.a.connectors[0].label === "L5-20" && srw.a.bracketSku === "BRKT" && srw.gone === null && rewriteStripTypes({ a: { ...STRIP } }, new Map()) === null, "#385 rename: strip type SKUs move; nothing moved is null");
@@ -128,7 +136,7 @@ function stripChecks(ok: Ok) {
 
 /** Inside test:specs only — opens the scratch PGlite. */
 export async function riggingDbChecks(ok: Ok) {
-  const { deletePipeType, listLinesetTypes, listPipeTypes, saveLinesetType, savePipeType } = await import("../src/lib/stores/rigging-types");
+  const { deletePipeType, listLinesetTypes, listPipeTypes, saveLinesetType, savePipeType, deleteStripType, listStripTypes, saveStripType } = await import("../src/lib/stores/rigging-types");
   const blank = await savePipeType({ name: "" }, "t");
   ok(!blank.ok, "#373 store: a blank name is refused");
   const made = await savePipeType({ name: "Sch 40", sticks: [{ lengthFt: 21, sku: "NOT-IN-CATALOG" }], clampSku: "NOT-IN-CATALOG", hangerSpacingFt: 10, active: true }, "t");
@@ -152,6 +160,23 @@ export async function riggingDbChecks(ok: Ok) {
   ok(!noSp.ok && noSp.error === "Enter a hanger spacing.", "#373 store: a blank spacing is refused, not defaulted");
   const longStick = await savePipeType({ name: "Long", sticks: [{ lengthFt: 80, sku: "X" }], hangerSpacingFt: 10 }, "t");
   ok(!longStick.ok && longStick.error === "A stick is at most 60'.", "#373 store: an 80' stick is refused, not clamped");
+  // #385 connector strip types
+  const sBlank = await saveStripType({ name: "" }, "t");
+  ok(!sBlank.ok, "#385 store: a blank name is refused");
+  const sBase = { name: "9900 Series", perFootSku: "NOT-IN-CATALOG", connectors: [{ sku: "NOT-IN-CATALOG-2", label: "L5-20" }], bracketSku: "NOT-IN-CATALOG-3", bracketSpacingFt: 5 };
+  const sAct = await saveStripType({ ...sBase, active: true }, "t");
+  ok(!sAct.ok && sAct.error.includes("Can't mark it active yet"), "#385 store: Active re-checks the live catalog");
+  const sOff = await saveStripType(sBase, "t");
+  ok(sOff.ok && sOff.type.active === false && (await listStripTypes()).some((t) => t.id === (sOff.ok ? sOff.type.id : "")), "#385 store: saved inactive and listed");
+  const sDup = await saveStripType({ ...sBase, name: "9900 SERIES" }, "t");
+  ok(!sDup.ok, "#385 store: duplicate name (case-insensitive) refused");
+  if (sOff.ok) {
+    ok(await deleteStripType(sOff.type.id), "#385 store: delete");
+    const sAgain = await saveStripType(sBase, "t");
+    ok(sAgain.ok && sAgain.type.id !== sOff.type.id, "#385 store: a deleted id is never reused");
+  }
+  const sNoSp = await saveStripType({ ...sBase, name: "No spacing", bracketSpacingFt: 0 }, "t");
+  ok(!sNoSp.ok && sNoSp.error === "Enter a bracket spacing.", "#385 store: a zero spacing is refused");
   const noAllow = await saveLinesetType({ name: "No allowance" }, "t");
   ok(!noAllow.ok && noAllow.error === "Enter a cable allowance of 0 or more.", "#373 store: a blank allowance is refused, not defaulted");
 }

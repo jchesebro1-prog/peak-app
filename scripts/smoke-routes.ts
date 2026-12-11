@@ -80,6 +80,7 @@ const ROUTES = [
   "/estimating-rules",
   "/estimating-rules/track-series", // #274 — the track configurator's parts map (admin)
   "/estimating-rules/pipe-types", // #373 — the pipe configurator's parts map (admin)
+  "/estimating-rules/connector-strip-types", // #385 — the connector strip configurator's parts map (admin)
   "/estimating-rules/lineset-types", // #373 — the lineset configurator's parts map (admin)
   "/estimating-rules/curtain-mounts", // #292 — curtain-mount hardware (admin)
   // Extra top-level routes found under src/app/(app) — cheap to add, same coverage rationale.
