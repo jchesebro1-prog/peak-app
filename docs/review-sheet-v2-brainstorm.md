@@ -135,7 +135,7 @@ Rows are inputs. Columns are **Default**, then one column per system. A system c
 | Group | Inputs |
 | --- | --- |
 | Equipment | Markup %, Round unit sell to, Freight % |
-| Labor rates | Supervisor cost/hr, Installer cost/hr, Overtime cost/hr, Labor sell rate/hr *or* labor markup % (D1), PM cost/hr, PM % of man-hours, Drafting cost/hr, Drafting % of man-hours |
+| Labor rates | Labor sell rate/hr (D1), Overtime factor (D1b), PM / drafting sell rate (D1c), Travel markup % (D1d); costs marked Placeholder: Supervisor cost/hr, Installer cost/hr, Overtime cost/hr, PM cost/hr, PM % of man-hours, Drafting cost/hr, Drafting % of man-hours |
 | Crew | Crew size, Days on site, Mobilizations, Hours per day (8), Overtime hours |
 | Travel | One-way miles, One-way drive hours, Overnight Y/N (default: Y if drive > threshold, D5), Crew per vehicle / room (2), Mileage rate, Hotel per room-or-person per night, Per diem per person per day, Lift Y/N, Lift rate per week |
 | Closing | ACCTs package %, ACCTs estimator %, Sales tax %, Tax covers (Equipment + freight / Everything / None), Typed system price (blank = auto), Price step ($25) |
@@ -177,7 +177,7 @@ Rows are inputs. Columns are **Default**, then one column per system. A system c
 
 | # | Decision | Options | Recommendation |
 | --- | --- | --- | --- |
-| D1 | How labor is priced | (a) Sell rate is the input ($100 to $125) and cost is a placeholder: the meeting's way. (b) Cost × markup, the app's current way | **(a)**, with cost shown as a placeholder. It is what Isaac and Jason asked for, and labor markup is meaningless until real costs exist (S2 14:13). It is an app change, not just an export change: Configure labor needs a sell-rate box, or the sheet stops matching the app |
+| D1 | How labor is priced | (a) Sell rate is the input ($100 to $125) and cost is a placeholder: the meeting's way. (b) Cost × markup, the app's current way | **Decided 2026-12-17 (Jeff): (a), sell rate per hour.** Cost stays visible as a placeholder. This is an app change, not just an export change: Configure labor gets a sell-rate box, or the sheet stops matching the app. The smaller questions it raises are D1a to D1e below |
 | D2 | Default labor sell rate | $125 / $100 / per discipline | $125 default, set per system on Inputs. AV bids stay at $100 (S2 09:04) |
 | D3 | What is taxed | Today: equipment, freight, and the equipment share of the 2% and the rounding are taxed; labor and the 5% are not (§2.7) | Ask the accountant, or check the tax calculator Jena uses (S2 47:34). Treat both ACCTs halves the same way, whichever way that is. Until then keep today's rule but show the base, so the question is visible on every bid |
 | D4 | Hotel per person or per 2-person room | Meeting says per person; app says per room | Settle with Jeff. Make "crew per room" an input (1 or 2) so either works |
@@ -186,6 +186,22 @@ Rows are inputs. Columns are **Default**, then one column per system. A system c
 | D7 | Drive time | Add now, or later with tracked hours | Add now as a line with its own input. It is the gap Isaac called out, and leaving it out is how Bridge Church happened |
 | D8 | Unit-sell rounding | Hand overrides vs a "round to" input | The input (§2.10) |
 | D9 | Labor cost placeholder value | $54 (old Mainstage rigger), ~$80 / $97 (backed out of $125), Jason's ~$48 max pay (S2 19:51) | Use the current Estimating Rules rates and mark them Placeholder until the union-house call (S2 15:56) |
+
+### What D1 (sell rate per hour) leaves to decide
+
+Today `computeLabor` (S4) adds up crew, overtime, PM, drafting, travel and lift **cost** and marks the whole total up by one labor markup. Once labor is sold by the hour, each of those pieces needs its own rule:
+
+| # | Question | Options | Recommendation |
+| --- | --- | --- | --- |
+| D1a | Does supervisor time sell at the same rate as installer time? | One rate for every hour on site / a separate supervisor sell rate | **One rate.** Isaac: "it's just a guy on site, and that guy could be any guy" (S2 20:16). Supervisor vs installer stays a cost-side split only |
+| D1b | Overtime | Sell rate × 1.5 / its own rate / not sold | **× 1.5**, with the factor on Inputs. Jeff doesn't estimate overtime unless a job goes badly (S2 19:06), so it rarely shows |
+| D1c | PM, drafting and drive-time hours | Same sell rate / their own rates | **Same sell rate** for drive time. PM and drafting get **their own sell rate**, defaulting to the labor rate, so shop and engineering can be refined later as Jeff wants (S2 23:19) |
+| D1d | Travel and lift (mileage, hotel, per diem, lift rental) | Marked up (today they ride in the labor markup) / at cost / their own markup % | **Their own markup %, default 0%** (pass-through like freight). With labor no longer marked up, travel needs its own rule or it silently drops to cost |
+| D1e | Estimates already in the system | Re-price everything / keep cost × markup until revised | **Keep each saved labor draft on cost × markup until someone edits it**, then switch it to the sell rate. A sent estimate must never change price on its own, the same way a sent estimate keeps its tax and bond percentages until it is revised (S6) |
+
+Where the rate comes from: a **labor sell rate per discipline** in Estimating Rules → Install labor (Rigging, Lighting, Audio / Video, Other), defaulting to $125 and $100 for Audio / Video (D2). Each labor draft carries its own copy, editable per system, so a competitive bid can drop to $100 without touching the defaults.
+
+What happens to the 5% ACCTs: the package bonus works out to 5% of line sell (§2.6), so it still follows the hours × rate. The **System markup** row, though, is only as good as the labor cost. While cost is a placeholder, the sheet should label labor markup "placeholder cost" rather than present it as earned margin.
 
 ## 5. Phasing
 
