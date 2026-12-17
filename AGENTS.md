@@ -178,10 +178,18 @@ Account from the user menu. Everything below exists in the code today.
   (`estimator/typed-field.tsx`, rules in `src/lib/estimate-live-save/typed-field.ts`):
   Enter, leaving the box, or 0.7 s without typing. A box that commits only on
   blur never reaches the live save, so the chip reads "Saved ✓" over lost work.
-- **Review spreadsheet closing rows** (#377, #383): System cost, System markup,
-  Combined labor, ACCTs, Freight, Package sell. Combined labor
-  (`reviewCombinedLabor`, `parts-csv.ts`) is the Labor (man-hours) + Travel rows
-  at sell, information only: Package sell never adds it.
+- **Review spreadsheet** (#377, #383, #388 — `review-sheet-xlsx.ts`,
+  `docs/review-sheet-v2-brainstorm.md`): two sheets, Review and Inputs. Every
+  assumption is a blue input on Inputs (per-system markup, freight %, both ACCTs %,
+  price step, typed price, tax %, tax covers, bond %, plus the labor rates), and
+  every closing row is a formula: Freight base → Freight → ACCTs → Subtotal →
+  Rounding → System price → Labor share → Tax base → Sales tax → Bond → Package
+  sell. After those come the Estimator's figure, a Difference, and a Grand total.
+  A formula that would miss the app's figure is written as that figure in amber,
+  so the export always matches the app. Labor rows split by rate (`reviewLaborRows(…, rate)`)
+  only when qty × rate rebuilds the line's cost. Combined labor
+  (`reviewCombinedLabor`) is hours + travel + shop at sell, information only:
+  Package sell never adds it.
 - **Sales tax and bond per system group** (#384): `SystemGroup.taxPct` /
   `bondPct`, a system's `taxScope` (absent = equipment + freight). Never lines:
   `systemTaxBond` / `totals(sections, groups)` (`pricing.ts`, rules in

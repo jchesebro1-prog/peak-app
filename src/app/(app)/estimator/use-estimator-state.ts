@@ -2525,7 +2525,7 @@ export function useEstimatorState(props: EstimatorProps) {
           manufacturerModelNumber: r.manufacturerModelNumber,
         };
       }
-      const blocks = reviewSheetModel(sections, vendorQuotes, info, venueRoomName, projectDiscounts, groups); // #366: + the project-pricing notes
+      const blocks = reviewSheetModel(sections, vendorQuotes, info, venueRoomName, projectDiscounts, groups, rate); // #366: + the project-pricing notes; #388: + the labor rates
       if (!blocks.length) {
         setActionError(null);
         setGateRefused(false);

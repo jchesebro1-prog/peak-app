@@ -209,6 +209,20 @@ What happens to the 5% ACCTs: the package bonus works out to 5% of line sell (§
 2. **App changes from the decisions.** A labor sell rate in Configure labor (D1), a drive-time line (D7), the hotel rule (D4), the overnight threshold (D5), unit-sell rounding (D8). The export follows each one.
 3. **Later (brief, "not in this version").** Labor categories with their own cost and sell rate, and real costs from tracked project hours.
 
+### Phase 1 as built (2026-12-17, #388, DECISIONS D1375)
+
+Built on branch `claude/jolly-newton-4f9ypp`. Checked by the harness (`scripts/test-review-and-spec.ts`, `scripts/test-estimate-tax-bond.ts`) and by a LibreOffice recalculation of a three-system fixture: 148 formula cells, 0 mismatches. That fixture's package sells and grand total (74,647.62) equal the app's.
+
+Where it differs from §3's proposed layout:
+
+- **No Default column or Status column.** Each system has its own column, seeded with its own values. "Placeholder cost" is written in the "Where it comes from" text for the crew, PM and drafting rates. A Default column only pays off once the rates are per system, which is a Phase 2 question.
+- **Crew and travel quantities are not inputs.** Hours, miles, room-nights and person-days come from the estimate as row quantities on Review; edit Qty there. Only the rates are on Inputs (one value each, for every system). Making crew size, days and miles inputs means rebuilding computeMob in formulas. That belongs with D1's labor sell rate in Phase 2.
+- **Labor Unit Sell is still the app's figure**, not rate × (1 + markup). Labor is cost × one markup, and the cost-share split can leave a cent on a row. D1 replaces this with a sell rate per hour.
+- **Unit-sell rounding (D8) is not in.** The app does not round unit sell.
+- **Amber fallback.** A closing formula that would miss the app's figure shows the app's figure in amber, with a note giving the formula's result. On a normal estimate none fire. They fire for hand-typed bonus lines, project discounts, and money that sits on no row.
+
+§6's checks still need the real est-1109 export and the live Estimating Rules values. Neither is in this repository.
+
 ## 6. Check before building
 
 - Run §2.7's checks on the est-1109 export: does the equipment share of Controls' 2% + rounding come to $2,090.36, and does the 5% plus the labor share of the 2% and rounding come to about $6,182?

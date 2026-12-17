@@ -14197,3 +14197,15 @@ A new strip's name tracks its inputs; an existing one stops following only when 
 - Default taken: with no groups, the rail says "Sales tax and bond are set per group. Add a group, then drag systems into it." Tax and bond stay per group (Jeff's #384 choice); an ungrouped system has neither.
 - The left sidebar scrolls on its own (`overflowY: auto`); before, anything below the window's bottom edge was cut off.
 - Fix to #386: the rail's Alternate toggle read `window.status` (the rail never destructured `status`), so it never greyed out on a sent estimate. The hook and the server refused the change all along; the rail now reads the hook's status.
+
+## D1375. Review spreadsheet v2, Phase 1: inputs and formulas, export only (#388, 2026-12-17)
+
+Source: the build brief Jeff uploaded on 2026-12-17 and the 12/14 Sales/Design spreadsheet meeting (Isaac, Jason). Brainstorm and decisions: `docs/review-sheet-v2-brainstorm.md`. Jeff accepted the Phase 1 plan and the D1a–D1e recommendations on 2026-12-17. No price in the app changes.
+
+- **An Inputs tab.** One column per system holds the equipment markup, freight %, both ACCTs percentages, the price step, a typed price, sales tax %, what tax covers, and bond %. Below them sit the install labor rates the labor rows were priced at. Every value is seeded from the estimate and Estimating Rules at export. Crew rates are marked "Placeholder cost" (D1: labor will be sold by the hour, Phase 2).
+- **Labor splits when it can be traced.** With the rates, a mobilization's money becomes Supervisor, Installer and Overtime hours. Travel becomes Mileage (mi), Hotel (room-nights) and Per diem (person-days). Shop becomes PM, in-house shop and drafting hours. A line splits only when quantity × rate rebuilds its cost to the cent; otherwise it keeps the #374 lump row. Sell is shared by cost, and the last part takes the remainder.
+- **Closing rows are formulas.** In order: Freight base (SUMIF over a new workbook-only Freight? column), Freight, ACCTs on cost, ACCTs on price, Subtotal, Rounding (CEILING to the step, or a typed price), System price, Labor share, Tax base, Sales tax, Bond, Package sell. After those come the Estimator's own package sell and a Difference cell that is green at $0.00. A Grand total follows the last system.
+- **Default taken: the app wins at export.** Where a formula would not land on the Estimator's figure (a hand-typed bonus line, a project discount, money on no row), the cell holds the app's figure in amber, and its note says what the formula gives. A part's Unit Sell that doesn't follow the system's markup is a value in amber.
+- **Combined labor now includes Shop & engineering** (D6). It is still information only: Package sell never adds it.
+- The on-screen Review tab shows the main closing rows: cost, markup, Combined labor, Freight, both ACCTs, an unlisted amount when there is one, Rounding, tax, bond, and sell.
+- Known and kept as the app has it (flagged to Jeff, not changed): freight is charged on labor and travel cost, and hotel is priced per two-person room.
