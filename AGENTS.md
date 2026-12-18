@@ -173,7 +173,10 @@ Account from the user menu. Everything below exists in the code today.
   carries `noFreight`; labor saved before #389 keeps its freight until its
   labor is updated. Drafts saved before #389 are brought in line once by
   `npm run labor-freight:restamp` (#391, D1378: report by default, `--commit`
-  to write, hosted also `--yes`; sent / won / lost and revisions untouched). Labor-category
+  to write, hosted also `--yes`; sent / won / lost and revisions untouched).
+  **Hotel is per person per night** (#392, D1379): `computeMob` hotel =
+  people × nights × rate (it was a room per 2 crew; vehicles still seat 2).
+  Stored labor keeps its old hotel until Update labor. Labor-category
   parts are not offered by the Estimator's part picker (`searchEstimatorCatalog`).
 - **Every Estimating Rules rate carries a "changed by / when" stamp** (#381):
   blob `pricing_rule_stamps`, written only when `setValue` / `resetValue` /

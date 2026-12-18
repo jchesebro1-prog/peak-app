@@ -19461,6 +19461,7 @@ async function reviewSheet363Checks(check: typeof ok): Promise<void> {
 
 /* --- #374: the Review spreadsheet lists each system's labor inside its block --- */
 import { reviewMoney as r378Money, reviewLaborRows as r374Rows, reviewSheetModel as r374Model, partsListRows as r374Parts, partsListCsvRows as r374Csv, partsListSkus as r374Skus, systemFees as r374Fees } from "@/app/(app)/estimator/parts-csv";
+import { computeMob as r392Mob, mobTravelParts as r392Travel } from "@/app/(app)/estimator/pricing";
 import { buildLaborItems as r374Build, computeLabor as r374Calc, systemSellTotal as r374Total, lineExtSellOf as r374Ext, systemFreightBase as r374FreightBase, systemFreight as r374Freight } from "@/app/(app)/estimator/pricing";
 import { withLaborGroup as r374With } from "@/app/(app)/estimator/labor-group";
 import { buildReviewWorkbook as r374Xlsx } from "@/app/(app)/estimator/review-sheet-xlsx";
@@ -19740,7 +19741,7 @@ import { parseMarkupInput as m390Parse, markupShown as m390Shown, MARKUP_INPUT_M
 }
 
 /** #388 (docs/review-sheet-v2-brainstorm.md, Phase 1): with the rates, labor splits into supervisor / installer /
- *  overtime hours and travel into miles, room-nights and person-days, each at its Estimating Rules rate; the
+ *  overtime hours and travel into miles, person-nights (#392) and person-days, each at its Estimating Rules rate; the
  *  workbook points those rates at the Inputs tab and every closing figure is a formula that lands on the app. */
 async function reviewSheet388Checks(check: typeof ok): Promise<void> {
   const near = (a: number, b: number) => Math.abs(a - b) < 0.005;
@@ -19761,13 +19762,23 @@ async function reviewSheet388Checks(check: typeof ok): Promise<void> {
       && sup.qty + ins.qty === 4 * 5 * 8 + 2 * 3 * 8 && [sup, ins, ot].every((r) => r.unit === "hr" && r.laborKind === "hours" && r.source === "Labor"),
     "#388 labor split: man-hours become Supervisor / Installer / Overtime rows, each at its own rate (60 / 50 / 75) — straight time 208 hr, overtime 40 hr");
   const mi = by("Mileage"), htl = by("Hotel"), fod = by("Per diem"), lift = by("Lift rental");
-  check(!!mi && !!htl && !!fod && !!lift && mi.qty === 200 * 2 + 40 * 3 && mi.unit === "mi" && mi.rateKey === "TVL-MIL" && htl.qty === 2 * 5 && htl.unit === "room-night" && htl.unitCost === 150
+  check(!!mi && !!htl && !!fod && !!lift && mi.qty === 200 * 2 + 40 * 3 && mi.unit === "mi" && mi.rateKey === "TVL-MIL" && htl.qty === 4 * 5 && htl.unit === "person-night" && htl.unitCost === 150
       && fod.qty === 4 * 5 && fod.unit === "person-day" && lift.rateKey === "EQP-LIFT" && lift.laborKind === "lift" && [mi, htl, fod].every((r) => r.laborKind === "travel"),
-    "#388 labor split: travel is Mileage (mi, × vehicles, × days when local), Hotel (room-nights: a room per 2 people) and Per diem (person-days) at their rates; the lift its own rental row");
+    "#388 labor split: travel is Mileage (mi, × vehicles, × days when local), Hotel (person-nights, #392) and Per diem (person-days) at their rates; the lift its own rental row");
   const pm = by("Project management hours"), shop = by("In-house shop hours"), drf = by("Drafting hours");
   check(!!pm && !!shop && !!drf && pm.rateKey === "SHP-PM" && shop.qty === 6 && shop.rateKey === "SHP-IN" && drf.rateKey === "DRF-SUB" && [pm, shop, drf].every((r) => r.laborKind === "shop"),
     "#388 labor split: Shop & engineering becomes PM, in-house shop and drafting hours at their rates");
   check(rows.every((r) => r.freight === false), "#388 / #389 labor split: every labor row is marked as bearing no freight (Jeff 2026-12-18: no freight on labor)");
+  // #392 (Jeff 2026-12-18): hotel is priced per person per night, not per room of 2.
+  const mob392 = r392Mob(r374Mob("3", "4", "8", { tripType: "travel" }), "RIG", rate);
+  check(mob392.hotelCost === 3 * 4 * 150 && mob392.vehicles === 2 && mob392.mileCost === 0,
+    "#392 hotel: a travel trip's hotel is people × nights × rate (3 × 4 × 150 = 1,800.00) — no longer a room per 2 crew; vehicles still seat 2");
+  check((r392Travel(mob392).find((t) => t.kind === "hotel")?.basis || "").startsWith("3 people × 4 nights × "),
+    "#392 hotel: the hotel line's basis reads people × nights");
+  const oldHotel = { ...sec, items: sec.items.map((x) => (x.laborTravel === "hotel" ? { ...x, cost: 2 * 5 * 150, price: 2 * 5 * 150 * 1.3 } : x)) };
+  const oldRow = r374Rows(oldHotel, "", rate).find((r) => r.desc === "Hotel");
+  check(!!oldRow && oldRow.unit === "room-night" && oldRow.qty === 2 * 5 && oldRow.rateKey === "TVL-HTL",
+    "#392 hotel: a hotel line priced before #392 (2 rooms × 5 nights) still splits on the review sheet, as room-nights");
   const lump = r374Rows(sec, "");
   check(lump.map((r) => r.desc).join("|") === "Labor (man-hours)|Travel|Shop & engineering|Lift rental" && lump.every((r) => !r.rateKey),
     "#388 labor split: without the rates the rows are the #374 lumps, with no rate key");
@@ -20202,11 +20213,11 @@ import type { LaborDraft as L270Draft, SpecItem as L270Item, SpecSection as L270
   ok(byKind("mileage").desc === "Mileage — Install" && byKind("hotel").desc === "Hotel — Install" && byKind("perdiem").desc === "Per diem — Install" && byKind("lift").desc === "Lift rental — Install",
     "#270 build: travel lines read '<Kind> — <mobilization label>'");
   ok(byKind("mileage").internalNote === "2 vehicles × 341.7 mi RT × $0.70/mi", `#270 basis: mileage (travel) — ${byKind("mileage").internalNote}`);
-  ok(byKind("hotel").internalNote === "2 rooms × 3 nights × $139", `#270 basis: hotel — ${byKind("hotel").internalNote}`);
+  ok(byKind("hotel").internalNote === "3 people × 3 nights × $139", `#270 basis: hotel — ${byKind("hotel").internalNote}`);
   ok(byKind("perdiem").internalNote === "3 crew × 3 days × $55", `#270 basis: per diem — ${byKind("perdiem").internalNote}`);
   ok(byKind("lift").internalNote === "1 rental × $875.33", `#270 basis: lift — ${byKind("lift").internalNote}`);
   ok(travel1[0].internalNote === "1 vehicle × 37.3 mi RT × 2 days × $0.70/mi", `#270 basis: local mileage runs every day — ${travel1[0].internalNote}`);
-  ok(byKind("mileage").cost === l270R2(2 * 341.7 * 0.7) && byKind("hotel").cost === 2 * 3 * 139 && byKind("perdiem").cost === 3 * 3 * 55 && byKind("lift").cost === 875.33,
+  ok(byKind("mileage").cost === l270R2(2 * 341.7 * 0.7) && byKind("hotel").cost === 3 * 3 * 139 && byKind("perdiem").cost === 3 * 3 * 55 && byKind("lift").cost === 875.33,
     "#270 build: each travel line costs exactly computeMob's own figure");
   ok(travel0.every((x) => x.price === priceOf(x.cost)), "#270 build: travel lines sell through the same labor markup");
   ok(byKind("mileage").sku.startsWith("LAB-MIL-") && byKind("hotel").sku.startsWith("LAB-HTL-") && byKind("perdiem").sku.startsWith("LAB-FOD-") && byKind("lift").sku.startsWith("LAB-LIFT-"),

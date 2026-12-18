@@ -80,7 +80,7 @@ export const INSTALL_LABOR_RATE_ROWS: readonly InstallLaborRateRow[] = [
   { sku: "SHP-IN", label: "Shop — in-house labor", unit: "$/hr", min: 0, max: 500, step: 1, help: "in-house (fabrication) hours typed on the labor form" },
   { sku: "DRF-SUB", label: "Drafting & submittals", unit: "$/hr", min: 0, max: 500, step: 1, help: "drafting hours (default: 2 % of the straight-time crew hours)" },
   { sku: "TVL-MIL", label: "Travel — mileage", unit: "$/mi", min: 0, max: 10, step: 0.01, help: "round-trip miles × vehicles (one vehicle per 2 crew) — every day on a local trip, once on a travel trip" },
-  { sku: "TVL-HTL", label: "Travel — hotel", unit: "$/night", min: 0, max: 1000, step: 1, help: "travel trips only: one room per 2 crew, per day on site" },
+  { sku: "TVL-HTL", label: "Travel — hotel", unit: "$/night", min: 0, max: 1000, step: 1, help: "travel trips only: per person, per night on site" },
   { sku: "TVL-FOD", label: "Travel — per diem", unit: "$/day", min: 0, max: 500, step: 1, help: "travel trips only: per person, per day on site" },
   { sku: "EQP-LIFT", label: "Lift rental", unit: "$/rental", min: 0, max: 10000, step: 5, help: "one rental per 5 days on site (rounded up) when a mobilization needs a lift, unless a lift rate is typed on that mobilization" },
 ];

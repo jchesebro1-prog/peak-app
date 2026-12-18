@@ -582,7 +582,7 @@ function crewParts(section: SpecSection, item: SpecItem, rate: RateFn): RatedPar
   ]);
 }
 
-/** #388: a mobilization's travel or lift line as its quantity (miles, room-nights, person-days, rentals) at its rate. */
+/** #388: a mobilization's travel or lift line as its quantity (miles, person-nights, person-days, rentals) at its rate. */
 function travelParts(section: SpecSection, item: SpecItem, rate: RateFn): RatedPart[] | null {
   const src = mobOf(section, item);
   if (!src) return null;
@@ -591,7 +591,11 @@ function travelParts(section: SpecSection, item: SpecItem, rate: RateFn): RatedP
     case "mileage":
       return exactParts(item, [{ key: "TVL-MIL", label: "Mileage", unit: "mi", qty: c.milesRT * c.vehicles * (c.travel ? 1 : c.days), rate: c.mileRate }]);
     case "hotel":
-      return exactParts(item, [{ key: "TVL-HTL", label: "Hotel", unit: "room-night", qty: c.days * c.vehicles, rate: c.hotelRate }]);
+      // #392: per person per night; a hotel line priced before #392 (a room per 2 crew) still splits as room-nights.
+      return (
+        exactParts(item, [{ key: "TVL-HTL", label: "Hotel", unit: "person-night", qty: c.days * c.people, rate: c.hotelRate }]) ??
+        exactParts(item, [{ key: "TVL-HTL", label: "Hotel", unit: "room-night", qty: c.days * c.vehicles, rate: c.hotelRate }])
+      );
     case "perdiem":
       return exactParts(item, [{ key: "TVL-FOD", label: "Per diem", unit: "person-day", qty: c.people * c.days, rate: c.foodRate }]);
     case "lift":

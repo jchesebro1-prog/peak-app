@@ -14237,3 +14237,13 @@ Jeff, 2026-12-18, reversing his "leave drafts as is" earlier the same day: "I wa
   - It reports by default and writes only with `--commit`. A hosted database also needs `--yes`; take a backup first (`npm run db:export`).
   - Not run against production from here. This session has no `DATABASE_URL`, so Jeff runs it.
   - Run it while nobody has a draft open in the Estimator. An open tab still holds the old lines and would save the freight back; Update labor on that system then fixes it.
+
+## D1379. Hotel is priced per person per night (#392, 2026-12-18)
+
+Jeff, 2026-12-18: "hotel should be priced per person." Until now `computeMob` priced a travel trip's hotel as one room per two crew: rooms = ⌈people ÷ 2⌉ × nights × rate. It is now people × nights × rate. This also settles D4 in `docs/review-sheet-v2-brainstorm.md`, matching what the 12/14 Sales/Spreadsheet meeting and the build brief asked for. Vehicles still seat two crew, so mileage is unchanged.
+
+- The Configure labor basis reads "3 people × 4 nights × $150". The Estimating Rules formula text and the Hotel rate's help text now say per person.
+- The review spreadsheet splits a hotel line as person-nights. A hotel line priced before #392 still splits as room-nights when rooms × nights × rate rebuilds its cost.
+- **Default taken: nothing stored re-prices.** Like D1376, the rule applies when labor is built. A draft's hotel changes when someone clicks Update labor on that system. Sent, won and lost estimates keep the hotel the customer saw. A one-time re-price of existing drafts (as in D1378) was not done without asking.
+- **Flagged, not changed: the rate.** The Hotel rate default (`TVL-HTL`) is $140 and was set as a room rate. At the same rate, per-person pricing roughly doubles hotel on a trip with an even crew. For example, 4 crew × 3 nights goes from $840 to $1,680. The brief's figure is $150 per person. Whether $140 is still right per person is Jeff's call in Estimating Rules → Install labor.
+- Not changed: the seed catalog row TVL-HTL still reads "per room / night". Nothing prices from the catalog's labor rows (#380).

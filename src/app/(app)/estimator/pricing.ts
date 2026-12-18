@@ -760,14 +760,15 @@ export function computeMob(m: MobDraft, disc: string, rate: RateFn): MobCalc {
     : people * days * Math.max(0, scheduled - 8);
   const otCost = otHrs * rate(disc + "-OT");
   const supCost = supHrs * rate(disc + "-SUP");
-  const vehicles = people > 0 ? Math.ceil(people / 2) : 0; // 2 crew per vehicle/room
+  const vehicles = people > 0 ? Math.ceil(people / 2) : 0; // 2 crew per vehicle
   const milesRT = Math.max(0, parseFloat(m.milesRT) || 0);
   // local = drive round-trip every day; travel = drive there once
   const mileRate = rate("TVL-MIL");
   const hotelRate = rate("TVL-HTL");
   const foodRate = rate("TVL-FOD");
   const mileCost = (travel ? milesRT * vehicles : milesRT * vehicles * days) * mileRate;
-  const hotelCost = travel ? days * vehicles * hotelRate : 0;
+  // #392 (Jeff 2026-12-18): hotel is priced per person per night (it was a room per 2 crew).
+  const hotelCost = travel ? days * people * hotelRate : 0;
   const foodCost = travel ? people * days * foodRate : 0;
   const lifts = m.lift && days > 0 ? Math.ceil(days / 5) : 0;
   const liftRate = Math.max(0, parseFloat(m.liftRate || "") || rate("EQP-LIFT"));
@@ -900,7 +901,7 @@ export function mobTravelParts(m: MobCalc): MobTravelPart[] {
       kind: "hotel",
       label: "Hotel",
       cost: m.hotelCost,
-      basis: plural(m.vehicles, "room") + " × " + plural(m.days, "night") + " × " + unitRate(m.hotelRate),
+      basis: plural(m.people, "person", "people") + " × " + plural(m.days, "night") + " × " + unitRate(m.hotelRate),
     });
   if (m.foodCost > 0)
     parts.push({

@@ -62,7 +62,7 @@ The brief says "% for now, later base it on total man-hours" (S1). Jeff describe
 | Input | Meeting (S2 17:12) | Brief (S1) | App built-in default (S7) | App rule (S4) |
 | --- | --- | --- | --- | --- |
 | Mileage | Government rate, "somewhere between 66 and 75 cents" | To be confirmed | $1.00 / mile | Per vehicle, 2 crew per vehicle |
-| Hotel | $150 per person per night | $150 per person | $140 | **Per room, 2 crew per room** (`vehicles = ceil(people ÷ 2)`) |
+| Hotel | $150 per person per night | $150 per person | $140 | Was per room, 2 crew per room; **per person since #392** (D4 decided) |
 | Per diem | $65 a day | $65 | $70 | Per person per day |
 
 The live values in Estimating Rules may differ from those defaults. Two things need settling either way. One is the number. The other is whether hotel is per person or per shared room, which changes a 4-person, 3-day hotel line from $1,800 to $900 at $150.
@@ -182,7 +182,7 @@ Rows are inputs. Columns are **Default**, then one column per system. A system c
 | D1 | How labor is priced | (a) Sell rate is the input ($100 to $125) and cost is a placeholder: the meeting's way. (b) Cost × markup, the app's current way | **Decided 2026-12-17 (Jeff): (a), sell rate per hour.** Cost stays visible as a placeholder. This is an app change, not just an export change: Configure labor gets a sell-rate box, or the sheet stops matching the app. The smaller questions it raises are D1a to D1e below |
 | D2 | Default labor sell rate | $125 / $100 / per discipline | $125 default, set per system on Inputs. AV bids stay at $100 (S2 09:04) |
 | D3 | What is taxed | Today: equipment, freight, and the equipment share of the 2% and the rounding are taxed; labor and the 5% are not (§2.7) | Ask the accountant, or check the tax calculator Jena uses (S2 47:34). Treat both ACCTs halves the same way, whichever way that is. Until then keep today's rule but show the base, so the question is visible on every bid |
-| D4 | Hotel per person or per 2-person room | Meeting says per person; app says per room | Settle with Jeff. Make "crew per room" an input (1 or 2) so either works |
+| D4 | Hotel per person or per 2-person room | Meeting says per person; app says per room | **Decided 2026-12-18 (Jeff): per person per night.** Built as #392, D1379. Only new or updated labor re-prices. The $140 rate default was a room rate and may need raising |
 | D5 | Overnight threshold | 1 hr (Mainstage, S2 27:17) or 1.5 hr (Jason, 26:01) | 1 hr default as an input, with the per-system Overnight override |
 | D6 | Combined labor row | Drop (Jena, 36:44) or keep (Isaac, 39:07) | Keep, grey and labelled info only, and make it include shop and engineering and drive time so it finally ties out |
 | D7 | Drive time | Add now, or later with tracked hours | Add now as a line with its own input. It is the gap Isaac called out, and leaving it out is how Bridge Church happened |

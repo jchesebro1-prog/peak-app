@@ -427,7 +427,7 @@ export const GROUPS: PricingGroup[] = [
         rate(installLaborRateId(r.sku), r.label, INSTALL_LABOR_RATE_DEFAULTS[r.sku], r.unit, { min: r.min, max: r.max, step: r.step, store: "labor", key: r.sku, help: r.help })
       ),
       formula("labor.crew", "Crew labor (per mobilization)", "straight time = people × days × min(8, hours per day)   ·   supervisor hours = days × min(8, hours per day), the rest at the installer rate   ·   overtime = people × days × hours past 8"),
-      formula("labor.travel", "Travel (per mobilization)", "vehicles = rooms = people ÷ 2, rounded up   ·   mileage = miles RT × vehicles (× days on a local trip)   ·   travel trip: hotel = days × rooms, per diem = people × days   ·   lift = one rental per 5 days"),
+      formula("labor.travel", "Travel (per mobilization)", "vehicles = people ÷ 2, rounded up   ·   mileage = miles RT × vehicles (× days on a local trip)   ·   travel trip: hotel = people × days, per diem = people × days   ·   lift = one rental per 5 days"),
       formula("labor.sell", "Labor price", "cost = Σ mobilizations + PM + in-house + drafting hours + misc   ·   sell = cost × (1 + markup)"),
     ],
   },
