@@ -171,7 +171,9 @@ Account from the user menu. Everything below exists in the code today.
   Video's rates are hidden from the page but still stored (#381).
   **No freight on labor** (#389, D1376): every line `buildLaborItems` writes
   carries `noFreight`; labor saved before #389 keeps its freight until its
-  labor is updated (nothing stored re-prices). Labor-category
+  labor is updated. Drafts saved before #389 are brought in line once by
+  `npm run labor-freight:restamp` (#391, D1378: report by default, `--commit`
+  to write, hosted also `--yes`; sent / won / lost and revisions untouched). Labor-category
   parts are not offered by the Estimator's part picker (`searchEstimatorCatalog`).
 - **Every Estimating Rules rate carries a "changed by / when" stamp** (#381):
   blob `pricing_rule_stamps`, written only when `setValue` / `resetValue` /

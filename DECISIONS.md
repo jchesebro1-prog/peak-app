@@ -14216,7 +14216,7 @@ Jeff decided this in chat on 2026-12-18 after the review-sheet Phase 1 report fl
 
 - Every line Configure labor builds is stamped `noFreight` (`buildLaborItems`). That covers mobilization hours, mileage, hotel, per diem, lift rental, shop & engineering, and the allowance. `systemFreightBase` is unchanged: it already skips `noFreight` lines.
 - **Default taken: a lift rental counts as labor here.** It is built by Configure labor and rides in the labor markup. The rental company delivers it, so freight on it was double-charged anyway.
-- **Default taken: nothing stored re-prices.** The rule lives on the line, not in the pricing math, so labor saved before #389 keeps its freight until someone clicks Update labor on that group. A sent estimate's price and documents do not move. A draft's price drops when its labor is rebuilt; the drop is the removed freight plus the 2% ACCTs and the rounding on it. Jeff decided 2026-12-18 to leave existing drafts as they are: there is no bulk re-stamp.
+- **Default taken: nothing stored re-prices.** The rule lives on the line, not in the pricing math, so labor saved before #389 keeps its freight until someone clicks Update labor on that group. A sent estimate's price and documents do not move. A draft's price drops when its labor is rebuilt; the drop is the removed freight plus the 2% ACCTs and the rounding on it. Jeff first chose to leave existing drafts as they were, then reversed that the same day: see D1378.
 - The review spreadsheet follows on its own: labor rows read Freight? N, and Freight base and Freight leave them out.
 
 ## D1377. A typed markup box beside each markup slider (#390, 2026-12-18)
@@ -14226,3 +14226,14 @@ Jeff, 2026-12-18: "I need to be allowed to type in the markup." Both markup slid
 - Defaults taken: the box takes 0% to 900%, to one decimal place (`parseMarkupInput`, `src/lib/estimate-reprice/markup-input.ts`). The 900% ceiling stops a typo like 3500 from repricing every line. Empty, junk or out-of-range input changes nothing. Before this, a non-number reaching `setSystemMarkup` would have repriced every line to NaN.
 - The slider still runs 0–125%. Above 125% it sits at the right end while the box shows the real markup.
 - Not locked on a sent estimate, same as the slider. The lock did not cover the slider before this change either.
+
+## D1378. Existing drafts get no freight on labor too: a one-time re-stamp (#391, 2026-12-18)
+
+Jeff, 2026-12-18, reversing his "leave drafts as is" earlier the same day: "I was wrong update it." `npm run labor-freight:restamp` stamps `noFreight` on every labor line of every DRAFT estimate, then re-derives the draft as a save would. That means the project discounts, the ACCTs lines at Estimating Rules' rates, the value and the markup are all recalculated. Rules: `src/lib/estimate-reprice/labor-freight.ts`. Writer: `restampLaborFreight` in `stores/quotes.ts`, under the row lock.
+
+- Draft only, re-checked under the lock. Sent, won and lost estimates and every revision keep the price the customer saw. ACCTs lines are never stamped (they already carry `noFreight`).
+- A changed draft's `updatedAt` is bumped like a save, so an approval held on it goes stale and needs re-approving. The report flags those drafts. A saved PDF is marked stale.
+- Defaults taken:
+  - It reports by default and writes only with `--commit`. A hosted database also needs `--yes`; take a backup first (`npm run db:export`).
+  - Not run against production from here. This session has no `DATABASE_URL`, so Jeff runs it.
+  - Run it while nobody has a draft open in the Estimator. An open tab still holds the old lines and would save the freight back; Update labor on that system then fixes it.

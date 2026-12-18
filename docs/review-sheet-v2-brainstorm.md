@@ -106,7 +106,7 @@ Whether the 2% should be taxed while the 5% is not is a real question. They are 
 
 The brief lists Freight as "per system" (S1). In the app it is `freightPct` × the cost of the lines not marked no-freight, passed through with no markup (`systemFreight`, S4).
 
-**Decided 2026-12-18 by Jeff in chat: no freight on labor** (#389, DECISIONS D1376). Labor, travel, lift and shop lines built from then on are marked no-freight. Labor saved earlier keeps its freight until it is updated. On the sheet it should be a formula: freight % (Inputs) × SUMIF of Ext Cost where a "Freight?" column says Y.
+**Decided 2026-12-18 by Jeff in chat: no freight on labor** (#389, DECISIONS D1376). Labor, travel, lift and shop lines built from then on are marked no-freight. Draft estimates saved earlier are re-stamped once by `npm run labor-freight:restamp` (#391); sent estimates keep the price the customer saw. On the sheet it should be a formula: freight % (Inputs) × SUMIF of Ext Cost where a "Freight?" column says Y.
 
 ### 2.9 Rounding can be a formula, not a typed number
 
