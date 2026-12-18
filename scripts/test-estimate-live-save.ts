@@ -35,7 +35,7 @@ function typedFieldChecks(ok: Ok) {
   ok(blurCommits("21", "20", "20"), "typed field: more typing after a pause commits on leaving");
   const card = readFileSync(join(__dirname, "../src/app/(app)/estimator/section-card.tsx"), "utf8");
   ok(!/onBlur=\{\(e\) => p\.onSet(Qty|Price|ExtSell)\(/.test(card), "typed field: no line box commits only on leaving it");
-  ok((card.match(/<TypedField\b/g) || []).length === 4, "typed field: quantity, unit sell, extended sell and system sell use TypedField");
+  ok((card.match(/<TypedField\b/g) || []).length === 5, "typed field: quantity, unit sell, extended sell, system sell and (#390) system markup use TypedField");
 }
 
 export async function liveSavePureChecks(ok: Ok) {

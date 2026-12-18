@@ -34,12 +34,12 @@ const NOTES_COL = 13;
 /**
  * Internal review's Review tab (#378, Jeff 2026-11-23) — the Review
  * spreadsheet on screen: every part and labor row with its cost, sell and
- * markup, then each system's six closing rows. It reads the LIVE estimate
+ * markup, then each system's closing rows. It reads the LIVE estimate
  * (the screen's systems, saved or not), exactly as the download does, and
  * never shows anything to the client.
  */
 export function ReviewGridTab({ s }: { s: EstimatorState }) {
-  const { exportReviewSheet, groups, projectDiscounts, reviewBusy, sections, vendorQuotes, venueRoomName } = s;
+  const { exportReviewSheet, groups, projectDiscounts, rate, reviewBusy, sections, vendorQuotes, venueRoomName } = s;
   // Catalog facts (manufacturer, model number) for the SKUs on the estimate; re-read only when that list changes.
   const skuKey = useMemo(() => partsListSkus(sections).join("\n"), [sections]);
   const [info, setInfo] = useState<{ key: string; parts: Record<string, PartInfo> } | null>(null);
@@ -67,8 +67,8 @@ export function ReviewGridTab({ s }: { s: EstimatorState }) {
   }, [skuKey]);
 
   const blocks = useMemo(
-    () => (info ? reviewGrid(reviewSheetModel(sections, vendorQuotes, info.parts, venueRoomName, projectDiscounts, groups)) : []),
-    [info, sections, vendorQuotes, venueRoomName, projectDiscounts, groups]
+    () => (info ? reviewGrid(reviewSheetModel(sections, vendorQuotes, info.parts, venueRoomName, projectDiscounts, groups, rate)) : []),
+    [info, sections, vendorQuotes, venueRoomName, projectDiscounts, groups, rate]
   );
   const hasAlternates = sections.some((sec) => sec.alternate === true);
 

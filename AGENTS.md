@@ -168,7 +168,18 @@ Account from the user menu. Everything below exists in the code today.
   seeded once from the catalog's Labor part costs (stamp `_seeded`); those
   catalog rows stay but nothing prices labor from them. Dollar rates — never add
   the blob to the markup conversion's `MARGIN_KEYS`.
-  Video's rates are hidden from the page but still stored (#381). Labor-category
+  Video's rates are hidden from the page but still stored (#381).
+  **No freight on labor** (#389, D1376): every line `buildLaborItems` writes
+  carries `noFreight`; labor saved before #389 keeps its freight until its
+  labor is updated. Drafts saved before #389 are brought in line once by
+  `npm run labor-freight:restamp` (#391, D1378: report by default, `--commit`
+  to write, hosted also `--yes`; sent / won / lost and revisions untouched).
+  **Hotel is per person per night** (#392, D1379): `computeMob` hotel =
+  people × nights × rate (it was a room per 2 crew; vehicles still seat 2).
+  Drafts saved before #392 are re-priced once by `npm run labor-hotel:reprice`
+  (#393, D1380: same rate, same line markup; report by default, `--commit`
+  to write, hosted also `--yes`; hand-edited hotel lines and sent / won /
+  lost estimates are left alone). Labor-category
   parts are not offered by the Estimator's part picker (`searchEstimatorCatalog`).
 - **Every Estimating Rules rate carries a "changed by / when" stamp** (#381):
   blob `pricing_rule_stamps`, written only when `setValue` / `resetValue` /
@@ -178,10 +189,18 @@ Account from the user menu. Everything below exists in the code today.
   (`estimator/typed-field.tsx`, rules in `src/lib/estimate-live-save/typed-field.ts`):
   Enter, leaving the box, or 0.7 s without typing. A box that commits only on
   blur never reaches the live save, so the chip reads "Saved ✓" over lost work.
-- **Review spreadsheet closing rows** (#377, #383): System cost, System markup,
-  Combined labor, ACCTs, Freight, Package sell. Combined labor
-  (`reviewCombinedLabor`, `parts-csv.ts`) is the Labor (man-hours) + Travel rows
-  at sell, information only: Package sell never adds it.
+- **Review spreadsheet** (#377, #383, #388 — `review-sheet-xlsx.ts`,
+  `docs/review-sheet-v2-brainstorm.md`): two sheets, Review and Inputs. Every
+  assumption is a blue input on Inputs (per-system markup, freight %, both ACCTs %,
+  price step, typed price, tax %, tax covers, bond %, plus the labor rates), and
+  every closing row is a formula: Freight base → Freight → ACCTs → Subtotal →
+  Rounding → System price → Labor share → Tax base → Sales tax → Bond → Package
+  sell. After those come the Estimator's figure, a Difference, and a Grand total.
+  A formula that would miss the app's figure is written as that figure in amber,
+  so the export always matches the app. Labor rows split by rate (`reviewLaborRows(…, rate)`)
+  only when qty × rate rebuilds the line's cost. Combined labor
+  (`reviewCombinedLabor`) is hours + travel + shop at sell, information only:
+  Package sell never adds it.
 - **Sales tax and bond per system group** (#384): `SystemGroup.taxPct` /
   `bondPct`, a system's `taxScope` (absent = equipment + freight). Never lines:
   `systemTaxBond` / `totals(sections, groups)` (`pricing.ts`, rules in

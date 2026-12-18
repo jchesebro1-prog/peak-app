@@ -14197,3 +14197,63 @@ A new strip's name tracks its inputs; an existing one stops following only when 
 - Default taken: with no groups, the rail says "Sales tax and bond are set per group. Add a group, then drag systems into it." Tax and bond stay per group (Jeff's #384 choice); an ungrouped system has neither.
 - The left sidebar scrolls on its own (`overflowY: auto`); before, anything below the window's bottom edge was cut off.
 - Fix to #386: the rail's Alternate toggle read `window.status` (the rail never destructured `status`), so it never greyed out on a sent estimate. The hook and the server refused the change all along; the rail now reads the hook's status.
+
+## D1375. Review spreadsheet v2, Phase 1: inputs and formulas, export only (#388, 2026-12-17)
+
+Source: the build brief Jeff uploaded on 2026-12-17 and the 12/14 Sales/Design spreadsheet meeting (Isaac, Jason). Brainstorm and decisions: `docs/review-sheet-v2-brainstorm.md`. Jeff accepted the Phase 1 plan and the D1a–D1e recommendations on 2026-12-17. No price in the app changes.
+
+- **An Inputs tab.** One column per system holds the equipment markup, freight %, both ACCTs percentages, the price step, a typed price, sales tax %, what tax covers, and bond %. Below them sit the install labor rates the labor rows were priced at. Every value is seeded from the estimate and Estimating Rules at export. Crew rates are marked "Placeholder cost" (D1: labor will be sold by the hour, Phase 2).
+- **Labor splits when it can be traced.** With the rates, a mobilization's money becomes Supervisor, Installer and Overtime hours. Travel becomes Mileage (mi), Hotel (room-nights) and Per diem (person-days). Shop becomes PM, in-house shop and drafting hours. A line splits only when quantity × rate rebuilds its cost to the cent; otherwise it keeps the #374 lump row. Sell is shared by cost, and the last part takes the remainder.
+- **Closing rows are formulas.** In order: Freight base (SUMIF over a new workbook-only Freight? column), Freight, ACCTs on cost, ACCTs on price, Subtotal, Rounding (CEILING to the step, or a typed price), System price, Labor share, Tax base, Sales tax, Bond, Package sell. After those come the Estimator's own package sell and a Difference cell that is green at $0.00. A Grand total follows the last system.
+- **Default taken: the app wins at export.** Where a formula would not land on the Estimator's figure (a hand-typed bonus line, a project discount, money on no row), the cell holds the app's figure in amber, and its note says what the formula gives. A part's Unit Sell that doesn't follow the system's markup is a value in amber.
+- **Combined labor now includes Shop & engineering** (D6). It is still information only: Package sell never adds it.
+- The on-screen Review tab shows the main closing rows: cost, markup, Combined labor, Freight, both ACCTs, an unlisted amount when there is one, Rounding, tax, bond, and sell.
+- Known and kept as the app has it (flagged to Jeff, not changed): freight is charged on labor and travel cost, and hotel is priced per two-person room.
+
+## D1376. No freight on labor (#389, 2026-12-18)
+
+Jeff decided this in chat on 2026-12-18 after the review-sheet Phase 1 report flagged it. Until now a system's freight % was charged on the cost of every line except a vendor quote that includes freight. That meant labor and travel cost carried freight.
+
+- Every line Configure labor builds is stamped `noFreight` (`buildLaborItems`). That covers mobilization hours, mileage, hotel, per diem, lift rental, shop & engineering, and the allowance. `systemFreightBase` is unchanged: it already skips `noFreight` lines.
+- **Default taken: a lift rental counts as labor here.** It is built by Configure labor and rides in the labor markup. The rental company delivers it, so freight on it was double-charged anyway.
+- **Default taken: nothing stored re-prices.** The rule lives on the line, not in the pricing math, so labor saved before #389 keeps its freight until someone clicks Update labor on that group. A sent estimate's price and documents do not move. A draft's price drops when its labor is rebuilt; the drop is the removed freight plus the 2% ACCTs and the rounding on it. Jeff first chose to leave existing drafts as they were, then reversed that the same day: see D1378.
+- The review spreadsheet follows on its own: labor rows read Freight? N, and Freight base and Freight leave them out.
+
+## D1377. A typed markup box beside each markup slider (#390, 2026-12-18)
+
+Jeff, 2026-12-18: "I need to be allowed to type in the markup." Both markup sliders (a system's, and "Markup · all systems" in the rail) now have a `TypedField` box beside them. Like the other typed boxes (#382), it commits on Enter, on leaving the box, or after a pause in typing. It feeds the same setter as the slider: every line is repriced at cost × (1 + markup), and any typed system price is dropped.
+
+- Defaults taken: the box takes 0% to 900%, to one decimal place (`parseMarkupInput`, `src/lib/estimate-reprice/markup-input.ts`). The 900% ceiling stops a typo like 3500 from repricing every line. Empty, junk or out-of-range input changes nothing. Before this, a non-number reaching `setSystemMarkup` would have repriced every line to NaN.
+- The slider still runs 0–125%. Above 125% it sits at the right end while the box shows the real markup.
+- Not locked on a sent estimate, same as the slider. The lock did not cover the slider before this change either.
+
+## D1378. Existing drafts get no freight on labor too: a one-time re-stamp (#391, 2026-12-18)
+
+Jeff, 2026-12-18, reversing his "leave drafts as is" earlier the same day: "I was wrong update it." `npm run labor-freight:restamp` stamps `noFreight` on every labor line of every DRAFT estimate, then re-derives the draft as a save would. That means the project discounts, the ACCTs lines at Estimating Rules' rates, the value and the markup are all recalculated. Rules: `src/lib/estimate-reprice/labor-freight.ts`. Writer: `restampLaborFreight` in `stores/quotes.ts`, under the row lock.
+
+- Draft only, re-checked under the lock. Sent, won and lost estimates and every revision keep the price the customer saw. ACCTs lines are never stamped (they already carry `noFreight`).
+- A changed draft's `updatedAt` is bumped like a save, so an approval held on it goes stale and needs re-approving. The report flags those drafts. A saved PDF is marked stale.
+- Defaults taken:
+  - It reports by default and writes only with `--commit`. A hosted database also needs `--yes`; take a backup first (`npm run db:export`).
+  - Not run against production from here. This session has no `DATABASE_URL`, so Jeff runs it.
+  - Run it while nobody has a draft open in the Estimator. An open tab still holds the old lines and would save the freight back; Update labor on that system then fixes it.
+
+## D1379. Hotel is priced per person per night (#392, 2026-12-18)
+
+Jeff, 2026-12-18: "hotel should be priced per person." Until now `computeMob` priced a travel trip's hotel as one room per two crew: rooms = ⌈people ÷ 2⌉ × nights × rate. It is now people × nights × rate. This also settles D4 in `docs/review-sheet-v2-brainstorm.md`, matching what the 12/14 Sales/Spreadsheet meeting and the build brief asked for. Vehicles still seat two crew, so mileage is unchanged.
+
+- The Configure labor basis reads "3 people × 4 nights × $150". The Estimating Rules formula text and the Hotel rate's help text now say per person.
+- The review spreadsheet splits a hotel line as person-nights. A hotel line priced before #392 still splits as room-nights when rooms × nights × rate rebuilds its cost.
+- **Default taken: nothing stored re-prices.** Like D1376, the rule applies when labor is built. A draft's hotel changes when someone clicks Update labor on that system. Sent, won and lost estimates keep the hotel the customer saw. Existing drafts were then re-priced once on Jeff's say-so: see D1380.
+- **Flagged, not changed: the rate.** The Hotel rate default (`TVL-HTL`) is $140 and was set as a room rate. At the same rate, per-person pricing roughly doubles hotel on a trip with an even crew. For example, 4 crew × 3 nights goes from $840 to $1,680. The brief's figure is $150 per person. Whether $140 is still right per person is Jeff's call in Estimating Rules → Install labor.
+- Not changed: the seed catalog row TVL-HTL still reads "per room / night". Nothing prices from the catalog's labor rows (#380).
+
+## D1380. Existing drafts get per-person hotel too: a one-time re-price (#393, 2026-12-18)
+
+Jeff, 2026-12-18, answering the question D1379 left open: "Re-price existing drafts." `npm run labor-hotel:reprice` re-prices the hotel lines on every DRAFT estimate from a room per 2 crew to people × nights × rate, then re-derives the draft as a save would, as #391 does. Rules: `src/lib/estimate-reprice/labor-hotel.ts`. Writer: `repriceDraftHotelLines` in `stores/quotes.ts`, under the row lock.
+
+- **Default taken: only the per-room rule changes.** The rate is the one the line was priced at, read from its own basis ("2 rooms × 4 nights × $140"), not today's Estimating Rules rate. No other labor or travel figure moves. The sell keeps the line's own markup, and the basis is rewritten to "3 people × 4 nights × $140", as Configure labor now writes it. A per-room line re-prices to exactly what Configure labor builds today at the same rate.
+- **Default taken: a line that is not clearly a per-room hotel is left alone and listed in the report with the reason.** That covers a hand-edited hotel cost (rooms × nights × rate no longer rebuilds it), a missing mobilization line (no crew size), or a room count that is not ⌈crew ÷ 2⌉. Labor built before #270 has no separate hotel line, so it is not touched either. Update labor on those systems re-prices them.
+- Draft only, re-checked under the lock. Sent, won and lost estimates and every revision keep the price the customer saw. A changed draft's `updatedAt` is bumped like a save, so an approval held on it goes stale. The report flags those drafts. A saved PDF is marked stale.
+- It reports by default and writes only with `--commit`. A hosted database also needs `--yes`; take a backup first (`npm run db:export`). It was not run against production from here: this session has no `DATABASE_URL`. Run it while nobody has a draft open in the Estimator.
+- Prices go **up**: on a 3-person, 4-night trip at $140, hotel goes from $1,120 to $1,680 at cost. D1379's rate question still stands.

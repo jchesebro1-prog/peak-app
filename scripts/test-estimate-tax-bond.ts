@@ -277,8 +277,9 @@ export async function taxBondChecks(ok: Ok) {
   // ---- Review spreadsheet + Review tab ----
   const model = reviewSheetModel(secs, [], {}, "", {}, G);
   const model0 = reviewSheetModel(secs, [], {}, "");
-  ok(model0.every((b) => !("taxBond" in b)) && J(reviewGrid(model0).map((b) => b.closing.map((c) => c.key))) === J(model0.map(() => ["cost", "markup", "labor", "accts", "freight", "sell"])) && J(reviewSheetModel(secs, [], {}, "", {}, [])) === J(model0),
-    "#384 review: with no percentage every block and its six closing rows are exactly as before");
+  const plainKeys = ["cost", "markup", "labor", "freight", "acctsCost", "acctsPrice", "rounding", "sell"];
+  ok(model0.every((b) => !("taxBond" in b)) && J(reviewGrid(model0).map((b) => b.closing.map((c) => c.key))) === J(model0.map(() => plainKeys)) && J(reviewSheetModel(secs, [], {}, "", {}, [])) === J(model0),
+    "#384 / #388 review: with no percentage no block carries tax or bond, and the Review tab closes each system without Sales tax / Bond rows");
   const mA = model.find((b) => b.sectionId === "m")!;
   const mB = model.find((b) => b.sectionId === "p")!;
   const mD = model.find((b) => b.sectionId === "q")!;
@@ -289,22 +290,32 @@ export async function taxBondChecks(ok: Ok) {
   ok(J(reviewTaxBondRows(mB).map((r) => r.key)) === J(["tax"]) && reviewTaxBondRows(mB)[0].note === "6% of " + money(mB.price), "#384 review: a group with only a sales tax % adds only the Sales tax row");
   const grid = reviewGrid(model);
   const gA = grid.find((b) => b.sectionId === "m")!;
-  ok(J(gA.closing.map((c) => c.key)) === J(["cost", "markup", "labor", "accts", "freight", "tax", "bond", "sell"]) && gA.closing[5].amount === "$240.46" && gA.closing[7].amount === money(tb.total) && grid.find((b) => b.sectionId === "q")!.closing.length === 6,
-    "#384 review: the Review tab shows Sales tax and Bond after Freight and before Package sell");
+  const gKeys = gA.closing.map((c) => c.key);
+  ok(J(gKeys) === J(["cost", "markup", "labor", "freight", "acctsCost", "acctsPrice", "rounding", "tax", "bond", "sell"]) && gA.closing[gKeys.indexOf("tax")].amount === "$240.46" && gA.closing[gKeys.indexOf("sell")].amount === money(tb.total)
+      && J(grid.find((b) => b.sectionId === "q")!.closing.map((c) => c.key)) === J(plainKeys),
+    "#384 review: the Review tab shows Sales tax and Bond after Rounding and before Package sell");
   const wb = new ExcelJS.Workbook();
   await wb.xlsx.load((await buildReviewWorkbook(model)).buffer as ArrayBuffer);
   const ws = wb.getWorksheet("Review")!;
   const cell = (row: number, col: number) => ws.getRow(row).getCell(col).value as unknown;
+  const fx = (row: number) => (cell(row, 10) || {}) as { formula?: string; result?: number };
   const find = (label: string, from = 1) => { for (let r = from; r <= ws.rowCount; r++) if (cell(r, 3) === label) return r; return -1; };
   const sellA = find("Package sell — " + mA.system);
-  const f = cell(sellA, 10) as { formula: string; result: number };
-  ok(sellA > 0 && cell(sellA - 2, 3) === "Sales tax" && cell(sellA - 2, 10) === 240.46 && cell(sellA - 2, 14) === "5.5% of $4,372.00" && cell(sellA - 1, 3) === "Bond" && cell(sellA - 1, 10) === tb.bond && cell(sellA - 3, 3) === "Freight",
-    "#384 review: the workbook prints Sales tax and Bond between Freight and Package sell");
-  ok(f.formula.startsWith(`J${sellA - 7}+J${sellA - 6}+J${sellA - 4}+J${sellA - 3}+J${sellA - 2}+J${sellA - 1}`) && Math.abs(f.result - tb.total) < 0.005 && !f.formula.includes(`J${sellA - 5}`),
-    "#384 review: Package sell's formula adds the Sales tax and Bond cells (never Combined labor)");
+  const f = fx(sellA);
+  ok(sellA > 0 && cell(sellA - 5, 3) === "System price" && cell(sellA - 4, 3) === "Labor share (not taxed)" && cell(sellA - 3, 3) === "Tax base" && fx(sellA - 3).result === 4372
+      && cell(sellA - 2, 3) === "Sales tax" && fx(sellA - 2).result === 240.46 && /ROUND\(J\d+\*Inputs!\$[A-Z]+\$\d+,2\)/.test(fx(sellA - 2).formula || "") && cell(sellA - 1, 3) === "Bond" && fx(sellA - 1).result === tb.bond,
+    "#384 / #388 review: the workbook prints System price, Labor share, Tax base (4,372.00), Sales tax (a formula on the Inputs tax %) and Bond before Package sell");
+  ok(f.formula === `J${sellA - 5}+J${sellA - 2}+J${sellA - 1}` && Math.abs((f.result ?? 0) - tb.total) < 0.005 && cell(sellA + 1, 10) === tb.total && cell(sellA + 2, 3) === "Difference (sheet − Estimator)",
+    "#384 / #388 review: Package sell = System price + Sales tax + Bond (never Combined labor), then the Estimator's figure and the Difference");
   const sellD = find("Package sell — " + mD.system);
-  const fD = cell(sellD, 10) as { formula: string; result: number };
-  ok(cell(sellD - 1, 3) === "Freight" && fD.formula.startsWith(`J${sellD - 5}+J${sellD - 4}+J${sellD - 2}+J${sellD - 1}`) && !/J\d+\+J\d+\+J\d+\+J\d+\+J/.test(fD.formula) && fD.result === mD.price, "#384 review: an untaxed system's rows and formula are what they were");
+  const fD = fx(sellD);
+  ok(fD.formula === `J${sellD - 5}+J${sellD - 2}+J${sellD - 1}` && fD.result === mD.price && !fx(sellD - 2).result && cell(sellD - 2, 14) === "No sales tax on this system",
+    "#384 / #388 review: an untaxed system's Sales tax and Bond are 0 (formulas waiting on a blank Inputs %) and Package sell is its price");
+  const inp = wb.getWorksheet("Inputs")!;
+  const col = (name: string) => { const row = inp.getRow(1); for (let c = 3; c <= row.cellCount; c++) if (row.getCell(c).value === name) return c; return -1; };
+  const cA = col(mA.system);
+  ok(cA > 0 && inp.getRow(8).getCell(cA).value === 0.055 && inp.getRow(10).getCell(cA).value === 0.015 && inp.getRow(8).getCell(col(mD.system)).value == null,
+    "#388 Inputs: the system's group sales tax and bond are inputs (as fractions); an untaxed system's are blank");
 
   // ---- source checks: value writers, retired plumbing, locks ----
   const rd = (p: string) => readFileSync(p, "utf8");

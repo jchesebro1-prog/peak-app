@@ -127,7 +127,8 @@ export type SpecItem = {
    *  vendor quote; the materials list lives on the record, not as siblings. */
   vendorQuoteId?: string;
   /** Section freight is not charged on this line (#143, D162) — the vendor's
-   *  own price already includes it. */
+   *  own price already includes it; the ACCTs lines; and (#389) every line
+   *  Configure labor builds: no freight on labor. */
   noFreight?: boolean;
   /** #245: customer-requested line still waiting on a Peak price. */
   por?: boolean;

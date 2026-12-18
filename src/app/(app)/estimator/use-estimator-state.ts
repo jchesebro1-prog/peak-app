@@ -67,6 +67,7 @@ import { useLiveSave, type LiveSaveApi, type SaveMode, type SaveOutcome } from "
 import { useEstimateUndo, type EstimateUndoApi } from "./use-estimate-undo";
 import { discardConfirmText, inputIsDirty, isModalInputKind, MODAL_INPUT_KINDS, stableDraftJson, type ModalInputKind } from "@/lib/estimate-steps/discard-confirm";
 import { REVISE_FIRST, repriceLocked } from "@/lib/estimate-reprice/lock";
+import { parseMarkupInput } from "@/lib/estimate-reprice/markup-input";
 
 /** #333 review (F): how long Send waits for an in-flight Client package write. */
 const SELECTION_SETTLE_TIMEOUT_MS = 10_000;
@@ -2058,8 +2059,11 @@ export function useEstimatorState(props: EstimatorProps) {
   };
 
   // #267: both markup sliders re-price the lines AND drop a typed system sell.
+  // #390: so does the typed box beside each slider; junk, empty or out-of-range input changes nothing.
   const setMarkupAll = (v: string) => {
-    const k = parseInt(v, 10) / 100;
+    const pct = parseMarkupInput(v);
+    if (pct == null) return;
+    const k = pct / 100;
     setSections((ss) =>
       ss.map((s) => ({
         ...clearSellOverride(s),
@@ -2068,7 +2072,9 @@ export function useEstimatorState(props: EstimatorProps) {
     );
   };
   const setSystemMarkup = (secId: string, v: string) => {
-    const k = parseFloat(v) / 100;
+    const pct = parseMarkupInput(v);
+    if (pct == null) return;
+    const k = pct / 100;
     setSections((ss) =>
       ss.map((s) =>
         s.id === secId
@@ -2525,7 +2531,7 @@ export function useEstimatorState(props: EstimatorProps) {
           manufacturerModelNumber: r.manufacturerModelNumber,
         };
       }
-      const blocks = reviewSheetModel(sections, vendorQuotes, info, venueRoomName, projectDiscounts, groups); // #366: + the project-pricing notes
+      const blocks = reviewSheetModel(sections, vendorQuotes, info, venueRoomName, projectDiscounts, groups, rate); // #366: + the project-pricing notes; #388: + the labor rates
       if (!blocks.length) {
         setActionError(null);
         setGateRefused(false);

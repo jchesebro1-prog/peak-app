@@ -1,11 +1,12 @@
-import { isAdjustmentRow, partsRowItemName, partsRowNotes, reviewCombinedLabor, reviewMoney, reviewPackageSell, reviewTaxBondRows, type ReviewSheetBlock } from "./parts-csv";
-import { packageSellExtra, REVIEW_SHEET_HEADER, subtotalLabels } from "./review-sheet-xlsx";
+import { isAdjustmentRow, partsRowItemName, partsRowNotes, reviewMoney, reviewTaxBondRows, type ReviewSheetBlock } from "./parts-csv";
+import { REVIEW_SHEET_HEADER, reviewClosing, subtotalLabels } from "./review-sheet-xlsx";
 
 /** Internal review's on-screen grid (#378, Jeff 2026-11-23) — the Review
  *  spreadsheet (review-sheet-xlsx.ts) as rows for the screen: the same model
  *  (`reviewSheetModel`), the same fourteen columns in the same order, and
- *  under each system the same closing rows (six, plus #384's Sales tax / Bond when the group carries them). Every number is the value the
- *  spreadsheet's formula would show. Pure: no React, no server imports. */
+ *  under each system the spreadsheet's main closing rows (#388: System cost, System markup, Combined labor,
+ *  Freight, both ACCTs rows, Rounding, then #384's Sales tax / Bond when the group carries them, Package sell).
+ *  Every number is the Estimator's own figure, which the spreadsheet's formulas land on. Pure: no React, no server imports. */
 
 export const REVIEW_GRID_COLUMNS: readonly string[] = REVIEW_SHEET_HEADER;
 
@@ -33,7 +34,13 @@ export type ReviewGridRow = {
 };
 
 /** A closing row: its label sits under Description, its amount under Ext Sell. */
-export type ReviewGridClosingRow = { key: "cost" | "markup" | "labor" | "accts" | "freight" | "tax" | "bond" | "sell"; label: string; amount: string; notes: string; rule: boolean };
+export type ReviewGridClosingRow = {
+  key: "cost" | "markup" | "labor" | "freight" | "acctsCost" | "acctsPrice" | "unlisted" | "rounding" | "tax" | "bond" | "sell";
+  label: string;
+  amount: string;
+  notes: string;
+  rule: boolean;
+};
 
 export type ReviewGridBlock = { sectionId: string; system: string; rows: ReviewGridRow[]; closing: ReviewGridClosingRow[] };
 
@@ -51,13 +58,9 @@ export function reviewRowMarkup(unitCost: number, unitSell: number): string {
 
 /** One system's block as the grid shows it. */
 export function reviewGridBlock(block: ReviewSheetBlock): ReviewGridBlock {
-  let costSum = 0;
-  let sellSum = 0;
   const rows = block.rows.map((r, i): ReviewGridRow => {
     const extCost = r.qty * r.unitCost;
     const extSell = r.qty * r.lineSell;
-    costSum += extCost;
-    sellSum += extSell;
     return {
       key: `${block.sectionId}:${i}`,
       manufacturer: r.manufacturer,
@@ -77,21 +80,26 @@ export function reviewGridBlock(block: ReviewSheetBlock): ReviewGridBlock {
     };
   });
   const labels = subtotalLabels(block.system);
-  const extra = packageSellExtra(block, sellSum);
-  const labor = reviewCombinedLabor(block.rows);
+  const c = reviewClosing(block);
+  const f = block.fees;
+  const row = (key: ReviewGridClosingRow["key"], label: string, amount: number, notes = "", rule = false): ReviewGridClosingRow => ({ key, label, amount: reviewMoney(amount), notes, rule });
+  const roundingNote = f.typedPrice ? "Typed system price" : Math.abs(f.adjustment) >= 0.005 ? "Rounded up" : "";
   return {
     sectionId: block.sectionId,
     system: block.system,
     rows,
     closing: [
-      { key: "cost", label: labels.cost, amount: reviewMoney(costSum), notes: "", rule: true },
-      { key: "markup", label: labels.markup, amount: reviewMoney(sellSum - costSum), notes: "", rule: false },
-      { key: "labor", label: labels.labor, amount: reviewMoney(labor.sell), notes: labor.note, rule: false },
-      { key: "accts", label: labels.accts, amount: reviewMoney(block.fees.accts), notes: "", rule: false },
-      { key: "freight", label: labels.freight, amount: reviewMoney(block.fees.freight), notes: "", rule: false },
+      row("cost", labels.cost, c.costSum, "", true),
+      row("markup", labels.markup, c.sellSum - c.costSum),
+      row("labor", labels.labor, c.combined.sell, c.combined.note),
+      row("freight", labels.freight, c.freight),
+      row("acctsCost", labels.acctsCost, c.acctsCost),
+      row("acctsPrice", labels.acctsPrice, c.acctsPrice),
+      ...(Math.abs(c.unlisted) >= 0.005 ? [row("unlisted", labels.unlisted, c.unlisted, "In the system's price but on no row above")] : []),
+      row("rounding", labels.rounding, c.rounding, roundingNote),
       // #384: Sales tax / Bond, only when the system's group carries them.
-      ...reviewTaxBondRows(block).map((r): ReviewGridClosingRow => ({ key: r.key, label: r.label, amount: reviewMoney(r.amount), notes: r.note, rule: false })),
-      { key: "sell", label: labels.sell, amount: reviewMoney(reviewPackageSell(block)), notes: extra.note, rule: true },
+      ...reviewTaxBondRows(block).map((r) => row(r.key, r.label, r.amount, r.note)),
+      row("sell", labels.sell, c.sell, "", true),
     ],
   };
 }

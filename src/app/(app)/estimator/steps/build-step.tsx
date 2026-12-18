@@ -10,6 +10,7 @@ import { linesForSku, ProjectDiscountsCard } from "../project-discounts-card";
 import { fmt, short, systemSellTotal, systemTaxBond } from "../pricing";
 import { pctText, TAX_BOND_PCT_MAX, taxBondRows } from "@/lib/estimate-tax-bond/rules";
 import TypedField from "../typed-field";
+import { markupShown } from "@/lib/estimate-reprice/markup-input";
 import type { SystemGroup } from "@/lib/estimate-groups/groups";
 import { vendorAttachmentLoad } from "../types";
 import { ACCENT_INK, ACCENT_SOFT } from "../est-ui";
@@ -337,22 +338,35 @@ export function BuildStep({ s, onOpenNarrative, presentationHref, onOpenPresenta
                 >
                   Markup · all systems
                 </span>
-                <span
-                  style={{
-                    fontFamily: "var(--font-mono)",
-                    fontSize: 12.5,
-                    fontWeight: 600,
-                    color: ACCENT_INK,
-                  }}
-                >
-                  {Math.round(t.markup * 100)}%
+                {/* #390: type the markup — any value 0–900%, to one decimal; the slider stops at 125%. */}
+                <span style={{ display: "inline-flex", alignItems: "center", gap: 3 }}>
+                  <TypedField
+                    inputMode="decimal"
+                    shown={markupShown(t.markup)}
+                    onCommit={setMarkupAll}
+                    title="Type a markup for every system — reprices every line at cost × (1 + markup)"
+                    aria-label="Markup, all systems (%)"
+                    style={{
+                      width: 54,
+                      fontFamily: "var(--font-mono)",
+                      fontSize: 12.5,
+                      fontWeight: 600,
+                      color: ACCENT_INK,
+                      border: "1px solid #dfe2e8",
+                      borderRadius: 6,
+                      padding: "2px 6px",
+                      textAlign: "right",
+                      background: "#fff",
+                    }}
+                  />
+                  <span style={{ fontFamily: "var(--font-mono)", fontSize: 12.5, fontWeight: 600, color: ACCENT_INK }}>%</span>
                 </span>
               </div>
               <input
                 type="range"
                 min={0}
                 max={125}
-                value={Math.round(t.markup * 100)}
+                value={Math.min(125, Math.round(t.markup * 100))}
                 onChange={(e) => setMarkupAll(e.target.value)}
                 style={{ width: "100%", accentColor: "var(--accent)", cursor: "pointer" }}
               />

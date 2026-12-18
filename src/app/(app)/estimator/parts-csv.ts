@@ -1,9 +1,10 @@
 import { lineModel, partModel } from "@/lib/catalog-rename/sku";
-import { computeMob, hasSellOverride, isSystemLine, lineExtSellOf, systemFreight, systemItemsRev, systemSellAdjustment, systemSellTotal, systemTaxBond, type SystemTaxBond, type TaxBondGroup } from "./pricing";
-import { pctText } from "@/lib/estimate-tax-bond/rules";
+import { computeLabor, computeMob, hasSellOverride, isSystemLine, lineExtSellOf, systemComputedSell, systemFreight, systemFreightBase, systemItemsRev, systemSellAdjustment, systemSellTotal, systemTaxBond, validSellOverride, type RateFn, type SystemTaxBond, type TaxBondGroup } from "./pricing";
+import { cleanTaxScope, pctText, type TaxScope } from "@/lib/estimate-tax-bond/rules";
+import { DISC_LABEL } from "./estimator-data";
 import { laborGroupRecord } from "./labor-group";
 import type { SpecItem, SpecSection, VendorQuote } from "./types";
-import { isBonusItem, isEstimatorBonusItem, isPackageBonusItem } from "@/lib/estimate-bonus/flags";
+import { isBonusItem, isEstimatorBonusItem, isPackageBonusItem, lineBonusPct } from "@/lib/estimate-bonus/flags";
 import { isPlaceholderSku } from "@/lib/quote-line-ids";
 import { normalCostOf, type ProjectDiscounts } from "@/lib/project-discounts/rules";
 
@@ -52,7 +53,18 @@ export type PartsListRow = {
   notes: string[];
   link: string;
   sectionId: string;
+  /** #388: the install labor rate SKU this row's Unit Cost IS (qty × that rate is exactly the row's cost), so the
+   *  Review spreadsheet can point Unit Cost at the rate on its Inputs tab. Absent = Unit Cost is the estimate's own. */
+  rateKey?: string;
+  /** #388: which labor bucket a Labor row is (Combined labor reads it). Absent on parts rows. */
+  laborKind?: ReviewLaborKind;
+  /** #388: true when every line behind the row carries freight, false when none does; absent when mixed. */
+  freight?: boolean;
 };
+
+/** #388: a Labor row's bucket — crew hours, travel (mileage / hotel / per diem), shop & engineering, lift rental,
+ *  project allowance, legacy performance bonus. */
+export type ReviewLaborKind = "hours" | "travel" | "shop" | "lift" | "misc" | "bonus";
 
 export const PARTS_CSV_HEADER: string[] = [
   "Manufacturer",
@@ -209,6 +221,7 @@ function expand(
             notes: [...notes],
             link,
             sectionId,
+            freight: !item.noFreight,
           });
         }
         // A typed vendor total (totalSource "manual") can differ from its
@@ -232,6 +245,7 @@ function expand(
             notes: [],
             link,
             sectionId,
+            freight: !item.noFreight,
           });
         }
         continue;
@@ -272,6 +286,7 @@ function expand(
             // #363: components are catalog parts — the assembly line's link isn't theirs.
             link: "",
             sectionId,
+            freight: !item.noFreight,
           });
         }
         if (Math.abs(item.cost - partsCost) > 0.005) {
@@ -292,6 +307,7 @@ function expand(
             notes: [],
             link: "",
             sectionId,
+            freight: !item.noFreight,
           });
         }
         continue;
@@ -316,6 +332,7 @@ function expand(
         notes: vq ? notes : [...notes, ...projectNotes(discounts, sku, item.projectDiscountPct)],
         link,
         sectionId,
+        freight: !item.noFreight,
       });
     }
     // k scales the exported Unit Sell only; lineSell keeps the line as priced.
@@ -357,6 +374,8 @@ export function partsListRows(
     const row = rows.get(key);
     if (row) {
       row.qty += e.qty;
+      // #388: rows merged from lines that disagree on freight have no single answer.
+      if (row.freight !== e.freight) delete row.freight;
       for (const x of e.partOf) if (!row.partOf.includes(x)) row.partOf.push(x);
       for (const x of e.notes) if (!row.notes.includes(x)) row.notes.push(x);
     } else {
@@ -469,20 +488,36 @@ const HOUR_UNITS = new Set(["hr", "hrs", "hour", "hours", "mh", "manhour", "manh
 const LABOR_SOURCE = "Labor";
 const LABOR_HOURS_DESC = "Labor (man-hours)";
 const LABOR_TRAVEL_DESC = "Travel";
+const SHOP_DESC = "Shop & engineering";
 
-/** #383 (Jeff 2026-12-10): the Review spreadsheet's Combined labor row — a block's Labor (man-hours) and Travel
- *  rows only, at sell. Information only: both rows are already inside System cost and System markup, so the row
- *  is never added into Package sell. `indexes` are the rows' positions in `rows` (the sheet sums those cells). */
+/** #388: the Labor rows Combined labor adds — crew hours, travel and shop & engineering (D6 in
+ *  docs/review-sheet-v2-brainstorm.md: Jeff 2026-12-17, so the row ties out). Rows without a `laborKind` (built
+ *  by hand) are read by their description. */
+function combinedKind(r: PartsListRow): "hours" | "travel" | "shop" | null {
+  if (r.source !== LABOR_SOURCE) return null;
+  const k = r.laborKind;
+  if (k === "hours" || k === "travel" || k === "shop") return k;
+  if (k) return null;
+  if (r.desc === LABOR_HOURS_DESC) return "hours";
+  if (r.desc === LABOR_TRAVEL_DESC) return "travel";
+  if (r.desc === SHOP_DESC) return "shop";
+  return null;
+}
+
+/** #383 (Jeff 2026-12-10), #388: the Review spreadsheet's Combined labor row — a block's crew hours, travel and
+ *  (#388) shop & engineering rows, at sell. Information only: those rows are already inside System cost and System
+ *  markup, so the row is never added into Package sell. `indexes` are the rows' positions in `rows` (the sheet sums
+ *  those cells). */
 export function reviewCombinedLabor(rows: PartsListRow[]): { indexes: number[]; cost: number; sell: number; note: string } {
   const indexes: number[] = [];
   let cost = 0;
   let sell = 0;
   const split: string[] = [];
-  for (const [desc, label] of [[LABOR_HOURS_DESC, "Labor"], [LABOR_TRAVEL_DESC, "Travel"]] as const) {
+  for (const [kind, label] of [["hours", "Labor"], ["travel", "Travel"], ["shop", SHOP_DESC]] as const) {
     let part = 0;
     let found = false;
     rows.forEach((r, i) => {
-      if (r.source !== LABOR_SOURCE || r.desc !== desc) return;
+      if (combinedKind(r) !== kind) return;
       found = true;
       indexes.push(i);
       cost += r.qty * r.unitCost;
@@ -509,28 +544,112 @@ function reviewLaborItems(section: SpecSection): SpecItem[] {
   });
 }
 
+/** #388: one costed piece of a labor line — `qty` units at the install labor rate `key`. */
+type RatedPart = { key: string | undefined; label: string; unit: string; qty: number; rate: number };
+
+/** The stored draft and mobilization a grouped labor line was built from (#269), or null. */
+function mobOf(section: SpecSection, item: SpecItem) {
+  const key = item.laborMobKey || "";
+  const at = key.lastIndexOf(":");
+  const rec = at > 0 && /^\d+$/.test(key.slice(at + 1)) ? laborGroupRecord(section, key.slice(0, at)) : null;
+  const mob = rec ? rec.draft.mobs[Number(key.slice(at + 1))] : undefined;
+  return rec && mob ? { draft: rec.draft, mob } : null;
+}
+
+const discLabelOf = (disc: string) => DISC_LABEL[disc] || (disc === "VID" ? "Video" : disc);
+
+/** #388: the parts a line's cost is made of, kept only when Σ qty × rate is the line's unit cost to the cent — so a
+ *  rate changed in Estimating Rules since the line was priced never shows hours × a rate the line wasn't priced at. */
+function exactParts(item: SpecItem, parts: RatedPart[]): RatedPart[] | null {
+  const live = parts.filter((p) => p.qty > 0);
+  if (!live.length) return null;
+  const cost = live.reduce((a, p) => a + p.qty * p.rate, 0);
+  if (!Number.isFinite(cost) || Math.abs(round2(cost) - item.cost) >= 0.005 || item.cost <= 0) return null;
+  return live.map((p) => ({ ...p, qty: p.qty * item.qty }));
+}
+
+/** #388: a mobilization's crew line as supervisor / installer / overtime hours, each at its discipline's rate. */
+function crewParts(section: SpecSection, item: SpecItem, rate: RateFn): RatedPart[] | null {
+  const src = mobOf(section, item);
+  if (!src) return null;
+  const disc = src.draft.discipline || "RIG";
+  const c = computeMob(src.mob, disc, rate);
+  const d = discLabelOf(disc);
+  return exactParts(item, [
+    { key: `${disc}-SUP`, label: `Supervisor hours — ${d}`, unit: "hr", qty: c.supHrs, rate: rate(`${disc}-SUP`) },
+    { key: `${disc}-LBR`, label: `Installer hours — ${d}`, unit: "hr", qty: Math.max(0, c.reg - c.supHrs), rate: rate(`${disc}-LBR`) },
+    { key: `${disc}-OT`, label: `Overtime hours — ${d}`, unit: "hr", qty: c.otHrs, rate: rate(`${disc}-OT`) },
+  ]);
+}
+
+/** #388: a mobilization's travel or lift line as its quantity (miles, person-nights, person-days, rentals) at its rate. */
+function travelParts(section: SpecSection, item: SpecItem, rate: RateFn): RatedPart[] | null {
+  const src = mobOf(section, item);
+  if (!src) return null;
+  const c = computeMob(src.mob, src.draft.discipline || "RIG", rate);
+  switch (item.laborTravel) {
+    case "mileage":
+      return exactParts(item, [{ key: "TVL-MIL", label: "Mileage", unit: "mi", qty: c.milesRT * c.vehicles * (c.travel ? 1 : c.days), rate: c.mileRate }]);
+    case "hotel":
+      // #392: per person per night; a hotel line priced before #392 (a room per 2 crew) still splits as room-nights.
+      return (
+        exactParts(item, [{ key: "TVL-HTL", label: "Hotel", unit: "person-night", qty: c.days * c.people, rate: c.hotelRate }]) ??
+        exactParts(item, [{ key: "TVL-HTL", label: "Hotel", unit: "room-night", qty: c.days * c.vehicles, rate: c.hotelRate }])
+      );
+    case "perdiem":
+      return exactParts(item, [{ key: "TVL-FOD", label: "Per diem", unit: "person-day", qty: c.people * c.days, rate: c.foodRate }]);
+    case "lift":
+      // A lift typed at its own rate on the mobilization isn't the Estimating Rules rate: no Inputs key.
+      return exactParts(item, [{ key: c.liftRate === rate("EQP-LIFT") ? "EQP-LIFT" : undefined, label: "Lift rental", unit: "rental", qty: c.lifts, rate: c.liftRate }]);
+    default:
+      return null;
+  }
+}
+
+/** #388: a group's shop & engineering line as PM, in-house shop and drafting hours. */
+function shopParts(section: SpecSection, item: SpecItem, rate: RateFn): RatedPart[] | null {
+  const rec = laborGroupRecord(section, item.laborGroup);
+  if (!rec) return null;
+  const c = computeLabor(rec.draft, rate);
+  return exactParts(item, [
+    { key: "SHP-PM", label: "Project management hours", unit: "hr", qty: c.pmHrs, rate: rate("SHP-PM") },
+    { key: "SHP-IN", label: "In-house shop hours", unit: "hr", qty: c.shopHrs, rate: rate("SHP-IN") },
+    { key: "DRF-SUB", label: "Drafting hours", unit: "hr", qty: c.drfHrs, rate: rate("DRF-SUB") },
+  ]);
+}
+
 /** #374: a system's labor as Review-spreadsheet rows — man-hours, Travel, Shop & engineering, Lift rental,
  *  Project allowance, Performance bonus (legacy), each only when it carries at least half a cent.
- *  Together with the parts rows and `systemFees` they make the system's price. Pure. */
-export function reviewLaborRows(section: SpecSection, defaultRoom = ""): PartsListRow[] {
+ *  Together with the parts rows and `systemFees` they make the system's price. Pure.
+ *  #388: given the Estimating Rules rates (`rate`), a grouped line whose cost those rates reproduce to the cent is
+ *  split into what it is made of — supervisor, installer and overtime hours per discipline; mileage, hotel and per
+ *  diem; lift rentals; PM, in-house and drafting hours — each row qty × its rate (`rateKey`), its sell the line's
+ *  sell shared by cost. Anything else (no draft, a rate changed since, no `rate`) stays in the #374 rows. */
+export function reviewLaborRows(section: SpecSection, defaultRoom = "", rate?: RateFn): PartsListRow[] {
   const items = reviewLaborItems(section);
   if (items.length === 0) return [];
   const room = section.room?.trim() || defaultRoom.trim();
-  const base = (desc: string): Omit<PartsListRow, "qty" | "unit" | "unitCost" | "unitSell" | "lineSell" | "notes"> => ({
-    manufacturer: "",
-    modelNumber: "",
-    room,
-    system: section.name,
-    sku: "",
-    desc,
-    source: LABOR_SOURCE,
-    partOf: [],
-    link: "",
-    sectionId: section.id,
-  });
+  const freightOf = (list: SpecItem[]): boolean | undefined =>
+    list.every((x) => !x.noFreight) ? true : list.every((x) => x.noFreight) ? false : undefined;
+  const base = (desc: string, kind: ReviewLaborKind, list: SpecItem[]): Omit<PartsListRow, "qty" | "unit" | "unitCost" | "unitSell" | "lineSell" | "notes"> => {
+    const freight = freightOf(list);
+    return {
+      manufacturer: "",
+      modelNumber: "",
+      room,
+      system: section.name,
+      sku: "",
+      desc,
+      source: LABOR_SOURCE,
+      partOf: [],
+      link: "",
+      sectionId: section.id,
+      laborKind: kind,
+      ...(freight === undefined ? {} : { freight }),
+    };
+  };
   const skuIs = (item: SpecItem, re: RegExp) => re.test(item.sku || "");
-  type Bucket = "hours" | "travel" | "shop" | "lift" | "misc" | "bonus";
-  const bucketOf = (item: SpecItem): Bucket => {
+  const bucketOf = (item: SpecItem): ReviewLaborKind => {
     if (item.laborTravel === "lift") return "lift";
     if (item.laborTravel) return "travel";
     if (item.laborOverhead === "shop" || skuIs(item, /^LAB-SHOP-/)) return "shop";
@@ -538,24 +657,68 @@ export function reviewLaborRows(section: SpecSection, defaultRoom = ""): PartsLi
     if (item.laborOverhead === "bonus" || skuIs(item, /^LAB-BONUS-/)) return "bonus";
     return "hours";
   };
-  const groups: Record<Bucket, SpecItem[]> = { hours: [], travel: [], shop: [], lift: [], misc: [], bonus: [] };
+  const groups: Record<ReviewLaborKind, SpecItem[]> = { hours: [], travel: [], shop: [], lift: [], misc: [], bonus: [] };
   for (const item of items) groups[bucketOf(item)].push(item);
   const costOf = (list: SpecItem[]) => list.reduce((a, x) => a + x.qty * x.cost, 0);
   const sellOf = (list: SpecItem[]) => list.reduce((a, x) => a + lineExtSellOf(x), 0);
   const has = (cost: number, sell: number) => Math.abs(cost) >= 0.005 || Math.abs(sell) >= 0.005;
   const out: PartsListRow[] = [];
 
-  const lump = (list: SpecItem[], desc: string, notes: string[] = []) => {
+  const lump = (list: SpecItem[], desc: string, kind: ReviewLaborKind, notes: string[] = []) => {
     const cost = costOf(list);
     const sell = sellOf(list);
     if (!has(cost, sell)) return;
-    out.push({ ...base(desc), qty: 1, unit: "ea", unitCost: cost, unitSell: sell, lineSell: sell, notes });
+    out.push({ ...base(desc, kind, list), qty: 1, unit: "ea", unitCost: cost, unitSell: sell, lineSell: sell, notes });
   };
 
-  // 1. Man-hours. Hours per line: the labor group's mobilization (reg already includes the supervisor's hours,
-  // plus overtime), else the line's own crew × days at 8 hr/day, else an hour unit, else unknown.
+  /** #388: splits what `partsOf` can split into rated rows (merged by rate key + label, in first-seen order);
+   *  returns the lines it could not split. */
+  const split = (list: SpecItem[], kind: ReviewLaborKind, partsOf: (item: SpecItem) => RatedPart[] | null): SpecItem[] => {
+    if (!rate) return list;
+    const rest: SpecItem[] = [];
+    const rows = new Map<string, { part: RatedPart; qty: number; sell: number; lines: SpecItem[] }>();
+    for (const item of list) {
+      const parts = partsOf(item);
+      if (!parts) {
+        rest.push(item);
+        continue;
+      }
+      const sell = lineExtSellOf(item);
+      const cost = parts.reduce((a, p) => a + p.qty * p.rate, 0);
+      let left = sell;
+      parts.forEach((p, i) => {
+        const share = i === parts.length - 1 ? left : cost > 0 ? (sell * p.qty * p.rate) / cost : 0;
+        left -= share;
+        const key = `${p.key ?? "rate:" + p.rate}|${p.label}|${p.unit}`;
+        const row = rows.get(key);
+        if (row) {
+          row.qty += p.qty;
+          row.sell += share;
+          if (!row.lines.includes(item)) row.lines.push(item);
+        } else rows.set(key, { part: p, qty: p.qty, sell: share, lines: [item] });
+      });
+    }
+    for (const { part, qty, sell, lines } of rows.values()) {
+      if (!has(qty * part.rate, sell)) continue;
+      out.push({
+        ...base(part.label, kind, lines),
+        qty,
+        unit: part.unit,
+        unitCost: part.rate,
+        unitSell: sell / qty,
+        lineSell: sell / qty,
+        notes: [],
+        ...(part.key ? { rateKey: part.key } : {}),
+      });
+    }
+    return rest;
+  };
+
+  // 1. Man-hours. #388: split by role where the rates reproduce the line; the rest as #374 had it — hours per line
+  // from the labor group's mobilization (reg already includes the supervisor's hours, plus overtime), else the
+  // line's own crew × days at 8 hr/day, else an hour unit, else unknown.
   {
-    const list = groups.hours;
+    const list = split(groups.hours, "hours", (item) => crewParts(section, item, rate as RateFn));
     const cost = costOf(list);
     const sell = sellOf(list);
     if (has(cost, sell)) {
@@ -565,12 +728,9 @@ export function reviewLaborRows(section: SpecSection, defaultRoom = ""): PartsLi
       for (const item of list) {
         const money = has(item.qty * item.cost, lineExtSellOf(item));
         let h: number | null = null;
-        const key = item.laborMobKey || "";
-        const at = key.lastIndexOf(":");
-        const rec = at > 0 && /^\d+$/.test(key.slice(at + 1)) ? laborGroupRecord(section, key.slice(0, at)) : null;
-        const mob = rec ? rec.draft.mobs[Number(key.slice(at + 1))] : undefined;
-        if (rec && mob) {
-          const c = computeMob(mob, rec.draft.discipline || "RIG", () => 0);
+        const src = mobOf(section, item);
+        if (src) {
+          const c = computeMob(src.mob, src.draft.discipline || "RIG", () => 0);
           h = (c.reg + c.otHrs) * item.qty;
         } else if (item.mob && Number.isFinite(item.mob.crew) && item.mob.crew > 0 && Number.isFinite(item.mob.days) && item.mob.days > 0) {
           h = item.mob.crew * item.mob.days * 8 * item.qty;
@@ -584,30 +744,65 @@ export function reviewLaborRows(section: SpecSection, defaultRoom = ""): PartsLi
       }
       const estimatedNote = estimated ? ["Some hours estimated at 8 hr/day"] : [];
       if (!unknown && hours > 0) {
-        out.push({ ...base(LABOR_HOURS_DESC), qty: hours, unit: "hr", unitCost: cost / hours, unitSell: sell / hours, lineSell: sell / hours, notes: estimatedNote });
+        out.push({ ...base(LABOR_HOURS_DESC, "hours", list), qty: hours, unit: "hr", unitCost: cost / hours, unitSell: sell / hours, lineSell: sell / hours, notes: estimatedNote });
       } else {
         const missing = hours > 0 ? `Hours not recorded on every line (${+hours.toFixed(2)} hr known)` : "Hours not recorded";
-        out.push({ ...base(LABOR_HOURS_DESC), qty: 1, unit: "ea", unitCost: cost, unitSell: sell, lineSell: sell, notes: [missing, ...estimatedNote] });
+        out.push({ ...base(LABOR_HOURS_DESC, "hours", list), qty: 1, unit: "ea", unitCost: cost, unitSell: sell, lineSell: sell, notes: [missing, ...estimatedNote] });
       }
     }
   }
 
-  // 2. Travel — mileage, hotel, per diem (the notes itemize each non-zero cost).
+  // 2. Travel — mileage, hotel, per diem. #388: with rates, one row per kind (miles, room-nights, person-days at
+  // their rate), and what can't be split one lump row per kind; without, one lump row itemized in Notes (#374).
   {
-    const list = groups.travel;
-    const parts: string[] = [];
-    for (const [kind, label] of [["mileage", "Miles"], ["perdiem", "Per diem"], ["hotel", "Hotel"]] as const) {
-      const c = costOf(list.filter((x) => x.laborTravel === kind));
-      if (Math.abs(c) >= 0.005) parts.push(`${label} ${reviewMoney(c)}`);
+    const list = split(groups.travel, "travel", (item) => travelParts(section, item, rate as RateFn));
+    const kinds = [["mileage", "Miles", "Mileage"], ["perdiem", "Per diem", "Per diem"], ["hotel", "Hotel", "Hotel"]] as const;
+    if (rate) {
+      for (const [kind, , desc] of kinds) lump(list.filter((x) => x.laborTravel === kind), desc, "travel");
+      lump(list.filter((x) => !kinds.some(([k]) => k === x.laborTravel)), LABOR_TRAVEL_DESC, "travel");
+    } else {
+      const parts: string[] = [];
+      for (const [kind, label] of kinds) {
+        const c = costOf(list.filter((x) => x.laborTravel === kind));
+        if (Math.abs(c) >= 0.005) parts.push(`${label} ${reviewMoney(c)}`);
+      }
+      lump(list, LABOR_TRAVEL_DESC, "travel", parts.length ? [parts.join(" · ")] : []);
     }
-    lump(list, LABOR_TRAVEL_DESC, parts.length ? [parts.join(" · ")] : []);
   }
-  lump(groups.shop, "Shop & engineering");
-  lump(groups.lift, "Lift rental");
-  lump(groups.misc, "Project allowance");
-  lump(groups.bonus, "Performance bonus");
+  lump(split(groups.shop, "shop", (item) => shopParts(section, item, rate as RateFn)), SHOP_DESC, "shop");
+  lump(split(groups.lift, "lift", (item) => travelParts(section, item, rate as RateFn)), "Lift rental", "lift");
+  lump(groups.misc, "Project allowance", "misc");
+  lump(groups.bonus, "Performance bonus", "bonus");
   return out;
 }
+
+/** #388: what the Review spreadsheet's Inputs tab and closing formulas need about one system's pricing — every
+ *  figure as the Estimator itself stores or derives it. Percentages are fractions (0.05 = 5%). */
+export type ReviewBlockPricing = {
+  /** Freight % of the freight-bearing lines' (normal) cost. */
+  freightPct: number;
+  /** `systemFreightBase` — the cost freight is figured on. */
+  freightBase: number;
+  /** The 5% package bonus rate, from its line; 0 when the system has no such line (removed, or no labor). */
+  packagePct: number;
+  /** The 2% estimator bonus rate, from its line; 0 when there is none. */
+  estimatorPct: number;
+  /** The round-up step ($25), or null for an exact (pre-#267) price. */
+  priceStep: number | null;
+  /** A typed system price, or null. */
+  typedPrice: number | null;
+  /** `systemComputedSell` — the lines (bonuses included) + freight, before the round-up / typed price. */
+  computedSell: number;
+  taxPct: number | null;
+  bondPct: number | null;
+  /** The system's Tax covers choice; absent = equipment + freight. */
+  taxScope?: TaxScope;
+  /** True for a labor-kind system (every line counts as labor for sales tax). */
+  laborSystem: boolean;
+  /** True when a project discount makes some line's normal cost differ from its cost (freight and the package
+   *  bonus are figured on normal cost, so their formulas can't be read off Ext Cost). */
+  discounted: boolean;
+};
 
 /** One system's block of the Review spreadsheet (#363, #377): its listed rows, then
  *  its closing rows (System cost, System markup, Combined labor (#383), ACCTs, Freight, then (#384) Sales tax
@@ -623,6 +818,8 @@ export type ReviewSheetBlock = {
   /** #384: the system's sales tax and bond — present only when its group carries a percentage. They are
    *  added after `price` (Package sell = price + tax + bond). */
   taxBond?: SystemTaxBond;
+  /** #388: the inputs the spreadsheet's formulas read. Optional so a hand-built block still prints. */
+  pricing?: ReviewBlockPricing;
 };
 
 /** #384: the Review spreadsheet's Sales tax / Bond closing rows for a block — one per percentage its group
@@ -641,10 +838,35 @@ export function reviewPackageSell(block: Pick<ReviewSheetBlock, "price" | "taxBo
   return block.taxBond ? block.taxBond.total : block.price;
 }
 
+/** #388: a system's pricing inputs (see ReviewBlockPricing). */
+export function reviewBlockPricing(section: SpecSection, taxBond: SystemTaxBond | undefined): ReviewBlockPricing {
+  const pctOf = (pick: (x: SpecItem) => boolean) => {
+    const line = section.items.find((x) => pick(x) && isSystemLine(x));
+    return line ? lineBonusPct(line) : 0;
+  };
+  const step = section.priceRound;
+  const scope = cleanTaxScope(section.taxScope);
+  return {
+    freightPct: (section.freightPct || 0) / 100,
+    freightBase: systemFreightBase(section),
+    packagePct: pctOf(isPackageBonusItem),
+    estimatorPct: pctOf(isEstimatorBonusItem),
+    priceStep: typeof step === "number" && Number.isFinite(step) && step > 0 ? step : null,
+    typedPrice: validSellOverride(section.sellOverride) ?? null,
+    computedSell: systemComputedSell(section),
+    taxPct: taxBond?.taxPct != null ? taxBond.taxPct / 100 : null,
+    bondPct: taxBond?.bondPct != null ? taxBond.bondPct / 100 : null,
+    ...(scope ? { taxScope: scope } : {}),
+    laborSystem: section.kind === "labor",
+    discounted: section.items.some((x) => isSystemLine(x) && Math.abs(normalCostOf(x) - x.cost) > 1e-9),
+  };
+}
+
 /** The Review spreadsheet's model (#363, #374): one block per system that lists at least one row, in the
  *  estimate's order — the parts list's own rows and exclusions (alternates, option / labor / bonus / Rewards
  *  lines), grouped by section id so two same-named systems stay apart, then (#374) that system's labor rows
- *  (`reviewLaborRows`; a labor-kind system gets a block of labor alone). */
+ *  (`reviewLaborRows`; a labor-kind system gets a block of labor alone). #388: `rate` (the Estimating Rules install
+ *  labor rates) lets labor split into rated rows, and each block carries its `pricing` inputs. */
 export function reviewSheetModel(
   sections: SpecSection[],
   vendorQuotes: VendorQuote[],
@@ -653,7 +875,9 @@ export function reviewSheetModel(
   /** #366: the estimate's project discounts. */
   discounts: ProjectDiscounts = {},
   /** #384: the estimate's groups (sales tax / bond percentages). */
-  groups: readonly TaxBondGroup[] = []
+  groups: readonly TaxBondGroup[] = [],
+  /** #388: the install labor rates. */
+  rate?: RateFn
 ): ReviewSheetBlock[] {
   const bySection = new Map<string, PartsListRow[]>();
   for (const r of partsListRows(sections, vendorQuotes, info, defaultRoom, discounts)) {
@@ -668,9 +892,10 @@ export function reviewSheetModel(
     // Section ids are unique per estimate; a repeat would only list the rows twice.
     if (seen.has(section.id)) continue;
     seen.add(section.id);
-    const rows = [...(bySection.get(section.id) || []), ...reviewLaborRows(section, defaultRoom)];
+    const rows = [...(bySection.get(section.id) || []), ...reviewLaborRows(section, defaultRoom, rate)];
     if (rows.length === 0) continue;
     const tb = systemTaxBond(section, groups);
+    const taxBond = tb.taxPct != null || tb.bondPct != null ? tb : undefined;
     out.push({
       sectionId: section.id,
       system: section.name,
@@ -678,7 +903,8 @@ export function reviewSheetModel(
       rows,
       fees: systemFees(section),
       price: systemSellTotal(section),
-      ...(tb.taxPct != null || tb.bondPct != null ? { taxBond: tb } : {}),
+      ...(taxBond ? { taxBond } : {}),
+      pricing: reviewBlockPricing(section, taxBond),
     });
   }
   return out;

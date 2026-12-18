@@ -19382,7 +19382,7 @@ function r363Fixture() {
     "#363 review sheet: exceljs loads on demand (type-only static import), so it stays out of the Estimator's main bundle");
   const hookSrc = readFileSync(join(process.cwd(), EST_DIR, "use-estimator-state.ts"), "utf8");
   const menuSrc = readFileSync(join(process.cwd(), EST_DIR, "header-more-menu.tsx"), "utf8");
-  ok(hookSrc.includes("reviewSheetModel(sections, vendorQuotes, info, venueRoomName, projectDiscounts, groups)") /* #366: + the discounts */ && hookSrc.includes("await downloadReviewSheet(fileStem(name, \"estimate\"), blocks)")
+  ok(hookSrc.includes("reviewSheetModel(sections, vendorQuotes, info, venueRoomName, projectDiscounts, groups, rate)") /* #366: + the discounts; #388: + the rates */ && hookSrc.includes("await downloadReviewSheet(fileStem(name, \"estimate\"), blocks)")
     && hookSrc.includes("Couldn't build the review spreadsheet — try again.") && hookSrc.includes('"No parts or labor to export yet."') && !hookSrc.includes("downloadCsv(")
     && menuSrc.includes("s.exportReviewSheet()") && menuSrc.includes("disabled={s.reviewBusy}"),
     "#363 review sheet: More ▾ → Review spreadsheet builds the model and downloads the .xlsx; the CSV download is gone");
@@ -19396,14 +19396,14 @@ async function reviewSheet363Checks(check: typeof ok): Promise<void> {
   const wb = new ExcelJS.Workbook();
   await wb.xlsx.load(Buffer.from(bytes) as never);
   const ws = wb.getWorksheet("Review");
-  check(!!ws && wb.worksheets.length === 1, "#363 workbook: one sheet, Review");
+  check(!!ws && wb.worksheets.map((w) => w.name).join() === "Review,Inputs", "#363 / #388 workbook: two sheets, Review first, then Inputs");
   if (!ws) return;
   const text = (r: number, c: number) => {
     const v = ws.getRow(r).getCell(c).value;
     return typeof v === "string" ? v : "";
   };
   const header = r363Header.map((_, i) => text(1, i + 1));
-  check(header.join(",") === r363Header.join(",") && ws.getRow(1).getCell(1).font?.bold === true, "#363 workbook: the header row is the fourteen columns, bold");
+  check(header.join(",") === r363Header.join(",") && text(1, 15) === "Freight?" && ws.getRow(1).getCell(1).font?.bold === true, "#363 workbook: the header row is the fourteen columns, bold (#388: + Freight?, workbook only)");
   check(ws.views?.[0]?.state === "frozen" && (ws.views[0] as { ySplit?: number }).ySplit === 1 && !!ws.autoFilter, "#363 workbook: the header is frozen and filters");
   const linkCell = ws.getRow(2).getCell(13).value as { text?: string; hyperlink?: string } | null;
   check(text(2, 3) === "Bracket" && linkCell?.hyperlink === "https://example.com/bracket" && linkCell?.text === "https://example.com/bracket",
@@ -19414,38 +19414,55 @@ async function reviewSheet363Checks(check: typeof ok): Promise<void> {
     "#363 workbook: Ext Cost = Qty × Unit Cost and Ext Sell = Qty × Unit Sell are formulas with cached results");
   check(f(2, 11)?.formula === 'IF(G2=0,"",(H2-G2)/G2)' && f(2, 11)?.result === 1 && f(2, 12)?.formula === undefined,
     "#363 workbook: Markup = (Unit Sell − Unit Cost) ÷ Unit Cost is a live formula (cached 100%) and the next column is Price source text, not a margin formula");
-  check(ws.getRow(2).getCell(8).value === 60, "#363 workbook: Unit Sell is the line's own sell (before freight, rounding and bonuses)");
+  check(f(2, 8)?.formula === "ROUND(G2*(1+Inputs!$C$2),2)" && f(2, 8)?.result === 60, "#363 / #388 workbook: Unit Sell is the line's own sell (before freight, rounding and bonuses) — a formula on the system's markup when it follows it");
   const evil = ws.getRow(9);
   check(evil.getCell(3).value === '=HYPERLINK("http://evil.example","x")' && evil.getCell(3).type === ExcelJS.ValueType.String,
     "#363 workbook: a description that looks like a formula is written as text");
-  check(text(10, 3) === "System cost — Lighting" && text(11, 3) === "System markup — Lighting" && text(12, 3) === "Combined labor — Lighting" && text(13, 3) === "ACCTs" && text(14, 3) === "Freight" && text(15, 3) === "Package sell — Lighting",
-    "#383 workbook: six rows close each system — System cost, System markup, Combined labor, ACCTs, Freight, Package sell");
-  check(ws.getRow(12).getCell(10).value === 0 && text(12, 14) === "" && ws.getRow(12).getCell(3).font?.bold === true && ws.getRow(12).getCell(1).border?.top == null,
-    "#383 workbook: a system with no labor prints Combined labor as 0 with no note");
-  check(f(20, 10)?.formula === "J17" && typeof f(20, 10)?.result === "number" && (f(20, 10)?.result as number) > 0 && /^Cost \$[\d,.]+ · Labor \$[\d,.]+ · Included above, not added again$/.test(text(20, 14)),
-    "#383 workbook: Combined labor is a formula over the Labor and Travel rows' Ext Sell, with the cost and the split in Notes");
+  const closingLabels = [...Array(17).keys()].map((i) => text(10 + i, 3)).join("|");
+  check(closingLabels === "System cost — Lighting|System markup — Lighting|Combined labor — Lighting|Freight base|Freight|ACCTs — on cost|ACCTs — on price|Subtotal before rounding|Rounding|System price|Labor share (not taxed)|Tax base|Sales tax|Bond|Package sell — Lighting|Estimator's package sell|Difference (sheet − Estimator)",
+    "#388 workbook: each system closes with cost, markup, Combined labor, Freight base, Freight, both ACCTs, Subtotal, Rounding, System price, Labor share, Tax base, Sales tax, Bond, Package sell, the Estimator's package sell and the Difference");
+  check(ws.getRow(12).getCell(10).value === 0 && text(12, 14) === "" && ws.getRow(12).getCell(3).font?.italic === true && ws.getRow(12).getCell(1).border?.top == null,
+    "#383 workbook: a system with no labor prints Combined labor as 0 with no note (#388: in grey italics — information, never added)");
+  check(f(31, 10)?.formula === "J28" && f(31, 10)?.result === 1600 && /^Cost \$[\d,.]+ · Labor \$[\d,.]+ · Included above, not added again$/.test(text(31, 14)),
+    "#383 workbook: Combined labor is a formula over the labor rows' Ext Sell, with the cost and the split in Notes");
   check(![...Array(ws.rowCount).keys()].some((i) => /system fees|bonus/i.test(text(i + 1, 3) + text(i + 1, 14))),
     "#377 workbook: no System fees row, and nothing on the sheet names a bonus");
   check(f(10, 10)?.formula === "SUM(I2:I9)" && f(10, 10)?.result === 382.5 && f(11, 10)?.formula === "SUM(J2:J9)-SUM(I2:I9)" && f(11, 10)?.result === 382.5,
     "#363 workbook: System cost / System markup are SUM formulas over the system's rows, cached (382.50 / 382.50)");
-  check(ws.getRow(13).getCell(10).value === 23.56 && text(13, 14) === "" && ws.getRow(14).getCell(10).value === 40.48 && text(14, 14) === "",
-    "#377 workbook: ACCTs is the two bonuses combined (23.56) and Freight its own number (40.48), neither with a breakdown");
-  check(f(15, 10)?.formula === "J10+J11+J13+J14+20.96" && f(15, 10)?.result === 850 && text(15, 14) === "Includes price rounding $20.96",
-    "#377 workbook: Package sell adds cost, markup, ACCTs and Freight (never Combined labor, #383) plus the round-up, lands on the system's price (850.00) and names the round-up");
-  check(Math.round(((f(10, 10)?.result as number) + (f(11, 10)?.result as number) + (ws.getRow(13).getCell(10).value as number) + (ws.getRow(14).getCell(10).value as number) + 20.96) * 100) === 85000,
+  // The fixture's bonus lines are hand-typed (12.34 → 13.57, 9.99) and bear freight, so no formula reproduces them:
+  // the Estimator's figures are written in amber, each note naming what the formula gives.
+  const amber = (r: number) => ((ws.getRow(r).getCell(10).fill as { fgColor?: { argb?: string } } | undefined)?.fgColor?.argb || "") !== "";
+  check(ws.getRow(13).getCell(10).value === 404.83 && amber(13) && text(13, 14).startsWith("Estimator's figure; the formula gives $382.50")
+      && ws.getRow(15).getCell(10).value === 13.57 && amber(15) && ws.getRow(16).getCell(10).value === 9.99 && amber(16),
+    "#388 workbook: a closing figure no formula reproduces (hand-typed ACCTs lines, freight on them) is the Estimator's own, amber, its note naming the formula's result");
+  check(f(14, 10)?.formula === "ROUND(J13*Inputs!$C$3,2)" && f(14, 10)?.result === 40.48 && !amber(14) && text(14, 14) === "10% of Freight base",
+    "#388 workbook: Freight is a formula — Freight base × the Inputs freight % (40.48)");
+  check(f(17, 10)?.formula === "SUM(J2:J9)+J15+J16+J14" && f(17, 10)?.result === 829.04 && f(18, 10)?.result === 20.96 && /CEILING\(ROUND\(J17,2\),Inputs!\$C\$6\)-J17/.test(f(18, 10)?.formula || "") && text(18, 14) === "Up to the next $25.00",
+    "#388 workbook: Subtotal = lines + ACCTs + Freight (829.04); Rounding is a CEILING to the Inputs price step (20.96)");
+  check(f(19, 10)?.formula === "J17+J18" && f(19, 10)?.result === 850 && f(24, 10)?.formula === "J19+J22+J23" && f(24, 10)?.result === 850 && ws.getRow(25).getCell(10).value === 850 && f(26, 10)?.formula === "ROUND(J24-J25,2)",
+    "#388 workbook: Package sell = System price + Sales tax + Bond (never Combined labor) and lands on the system's price (850.00); the Estimator's 850.00 and a live Difference follow");
+  check(Math.round(((f(10, 10)?.result as number) + (f(11, 10)?.result as number) + 13.57 + 9.99 + 40.48 + 20.96) * 100) === 85000,
     "#377 workbook: the printed amounts really do add up to Package sell");
-  check(ws.getRow(10).getCell(3).font?.bold === true && ws.getRow(15).getCell(10).font?.bold === true && ws.getRow(10).getCell(1).border?.top?.style === "thin" && ws.getRow(15).getCell(1).border?.top?.style === "thin" && ws.getRow(13).getCell(1).border?.top == null,
+  check(ws.getRow(10).getCell(3).font?.bold === true && ws.getRow(24).getCell(10).font?.bold === true && ws.getRow(10).getCell(1).border?.top?.style === "thin" && ws.getRow(24).getCell(1).border?.top?.style === "thin" && ws.getRow(14).getCell(1).border?.top == null,
     "#377 workbook: the closing rows are bold, System cost and Package sell with a thin top border");
-  check(ws.getRow(16).getCell(3).value == null && text(17, 3) === "Labor (man-hours)" && text(18, 3) === "System cost — Labor" && ws.getRow(24).getCell(3).value == null
-      && text(25, 3) === "Plain" && text(26, 3) === "System cost — Lighting" && f(26, 10)?.formula === "SUM(I25:I25)" && f(31, 10)?.formula === "J26+J27+J29+J30",
-    "#363 workbook: one blank spacer row between systems — the labor system's block (#374), then the next same-named system with its own block and ranges");
+  check(ws.getRow(27).getCell(3).value == null && text(28, 3) === "Labor (man-hours)" && text(29, 3) === "System cost — Labor" && ws.getRow(46).getCell(3).value == null
+      && text(47, 3) === "Plain" && text(48, 3) === "System cost — Lighting" && f(48, 10)?.formula === "SUM(I47:I47)" && f(62, 10)?.formula === "J57+J60+J61" && f(47, 8)?.formula === "ROUND(G47*(1+Inputs!$E$2),2)",
+    "#363 workbook: one blank spacer row between systems — the labor system's block (#374), then the next same-named system with its own block, ranges and Inputs column");
+  check(text(66, 3) === "Package sell — Lighting" && f(66, 10)?.formula === "J24" && f(67, 10)?.formula === "J43" && f(68, 10)?.formula === "J62" && text(69, 3) === "Grand total" && f(69, 10)?.formula === "SUM(J66:J68)" && f(69, 10)?.result === 2465
+      && ws.getRow(70).getCell(10).value === 2465 && f(71, 10)?.formula === "ROUND(J69-J70,2)",
+    "#388 workbook: a Grand total follows the last system — each Package sell by reference, their SUM (2,465.00), the Estimator's grand total and the Difference");
+  const inp = wb.getWorksheet("Inputs");
+  const it = (r: number, c: number) => inp?.getRow(r).getCell(c).value;
+  check(!!inp && it(1, 3) === "Lighting" && it(1, 4) === "Labor" && it(1, 5) === "Lighting (2)" && it(2, 1) === "Equipment markup" && it(2, 3) === 1 && it(3, 3) === 0.1 && it(6, 3) === 25 && it(7, 3) == null && it(9, 3) === "Equipment + freight",
+    "#388 Inputs: one column per system (a repeated name gets (2)); markup, freight %, price step, a blank typed price and what tax covers are seeded from the estimate");
   check(ws.getRow(2).getCell(7).numFmt === "$#,##0.00" && ws.getRow(2).getCell(11).numFmt === "0.0%", "#363 workbook: money and percent formats");
 }
 
 
 /* --- #374: the Review spreadsheet lists each system's labor inside its block --- */
 import { reviewMoney as r378Money, reviewLaborRows as r374Rows, reviewSheetModel as r374Model, partsListRows as r374Parts, partsListCsvRows as r374Csv, partsListSkus as r374Skus, systemFees as r374Fees } from "@/app/(app)/estimator/parts-csv";
-import { buildLaborItems as r374Build, computeLabor as r374Calc, systemSellTotal as r374Total, lineExtSellOf as r374Ext } from "@/app/(app)/estimator/pricing";
+import { computeMob as r392Mob, mobTravelParts as r392Travel } from "@/app/(app)/estimator/pricing";
+import { buildLaborItems as r374Build, computeLabor as r374Calc, systemSellTotal as r374Total, lineExtSellOf as r374Ext, systemFreightBase as r374FreightBase, systemFreight as r374Freight } from "@/app/(app)/estimator/pricing";
 import { withLaborGroup as r374With } from "@/app/(app)/estimator/labor-group";
 import { buildReviewWorkbook as r374Xlsx } from "@/app/(app)/estimator/review-sheet-xlsx";
 import type { SpecItem as R374Item, SpecSection as R374Section, MobDraft as R374Mob, LaborDraft as R374Draft } from "@/app/(app)/estimator/types";
@@ -19482,21 +19499,25 @@ import { reviewCombinedLabor as r383Labor } from "@/app/(app)/estimator/parts-cs
   ok(free.markup === "" && free.extSell === "$50.00" && clamp.qty === "3" && clamp.extCost === "$31.50" && clamp.notes === "per ft; check length",
     "#378 review grid: a zero-cost row prints no markup; Notes carry the unit and the internal note");
   const close = Object.fromEntries(b.closing.map((c) => [c.key, c]));
-  ok(b.closing.map((c) => c.key).join() === "cost,markup,labor,accts,freight,sell" && close.labor.label === "Combined labor — Rigging" && close.labor.amount === "$0.00" && close.labor.notes === "" && close.cost.label === "System cost — Rigging" && close.accts.label === "ACCTs" && close.freight.label === "Freight" && close.sell.label === "Package sell — Rigging",
-    "#378 review grid: each system closes with System cost, System markup, Combined labor (#383), ACCTs, Freight and Package sell");
+  ok(b.closing.map((c) => c.key).join() === "cost,markup,labor,freight,acctsCost,acctsPrice,rounding,sell" && close.labor.label === "Combined labor — Rigging" && close.labor.amount === "$0.00" && close.labor.notes === "" && close.cost.label === "System cost — Rigging"
+     && close.acctsCost.label === "ACCTs — on cost" && close.acctsPrice.label === "ACCTs — on price" && close.freight.label === "Freight" && close.rounding.label === "Rounding" && close.sell.label === "Package sell — Rigging",
+    "#378 / #388 review grid: each system closes with System cost, System markup, Combined labor (#383), Freight, both ACCTs, Rounding and Package sell — the workbook's main closing rows");
   {
     // #383: Combined labor = the Labor (man-hours) and Travel rows only, at sell; cost and the split in Notes.
     const row = (desc: string, source: string, qty: number, unitCost: number, lineSell: number) =>
       ({ manufacturer: "", modelNumber: "", room: "", system: "S", sku: "", desc, source, partOf: [], link: "", sectionId: "s", qty, unit: "ea", unitCost, unitSell: lineSell, lineSell, notes: [] });
-    const rows = [row("Truss", "Catalog", 2, 100, 150), row("Labor (man-hours)", "Labor", 10, 50, 80), row("Travel", "Labor", 1, 200, 260), row("Shop & engineering", "Labor", 1, 90, 120), row("Travel", "Catalog", 1, 5, 9)];
+    const rows = [row("Truss", "Catalog", 2, 100, 150), row("Labor (man-hours)", "Labor", 10, 50, 80), row("Travel", "Labor", 1, 200, 260), row("Shop & engineering", "Labor", 1, 90, 120), row("Travel", "Catalog", 1, 5, 9), row("Lift rental", "Labor", 1, 400, 520)];
     const cl = r383Labor(rows);
-    ok(cl.indexes.join() === "1,2" && cl.cost === 700 && cl.sell === 1060 && cl.note === "Cost $700.00 · Labor $800.00 · Travel $260.00 · Included above, not added again",
-      "#383 combined labor: Labor (man-hours) + Travel rows only (not Shop & engineering, not a part named Travel), sell with cost and split in the note");
-    const none = r383Labor([rows[0], rows[3]]);
-    ok(none.indexes.length === 0 && none.sell === 0 && none.cost === 0 && none.note === "", "#383 combined labor: no Labor or Travel row is 0 with no note");
+    ok(cl.indexes.join() === "1,2,3" && cl.cost === 790 && cl.sell === 1180 && cl.note === "Cost $790.00 · Labor $800.00 · Travel $260.00 · Shop & engineering $120.00 · Included above, not added again",
+      "#383 / #388 combined labor: Labor (man-hours) + Travel + Shop & engineering rows (D6; not a lift, not a part named Travel), sell with cost and split in the note");
+    const none = r383Labor([rows[0], rows[5]]);
+    ok(none.indexes.length === 0 && none.sell === 0 && none.cost === 0 && none.note === "", "#383 combined labor: no Labor, Travel or Shop row is 0 with no note");
+    const kinds = r383Labor([{ ...row("Supervisor hours — Rigging", "Labor", 8, 75, 97.5), laborKind: "hours" as const }, { ...row("Mileage", "Labor", 300, 1, 1.3), laborKind: "travel" as const }, { ...row("Drafting hours", "Labor", 2, 60, 78), laborKind: "shop" as const }, { ...row("Lift", "Labor", 1, 400, 520), laborKind: "lift" as const }]);
+    ok(kinds.indexes.join() === "0,1,2" && kinds.sell === 1326 && kinds.note === "Cost $1,020.00 · Labor $780.00 · Travel $390.00 · Shop & engineering $156.00 · Included above, not added again",
+      "#388 combined labor: the split rows count by their labor kind (supervisor / installer / overtime hours, mileage, hotel, per diem, PM / drafting), not by description");
     const g = r378Grid([{ sectionId: "s", system: "S", room: "", rows, fees: { freight: 0, packageBonus: 0, estimatorBonus: 0, accts: 0, adjustment: 0, typedPrice: false, total: 0 }, price: 1489 }])[0];
     const gc = Object.fromEntries(g.closing.map((c) => [c.key, c]));
-    ok(gc.labor.amount === "$1,060.00" && gc.labor.notes === cl.note && gc.labor.rule === false && gc.cost.amount === "$995.00" && gc.markup.amount === "$494.00",
+    ok(gc.labor.amount === "$1,180.00" && gc.labor.notes === cl.note && gc.labor.rule === false && gc.cost.amount === "$1,395.00" && gc.markup.amount === "$614.00",
       "#383 review grid: Combined labor shows the labor sell; System cost and System markup still include labor");
   }
   ok(close.cost.amount === "$231.50" && close.markup.amount === "$281.50" && close.freight.amount === r378Money(model[0].fees.freight) && close.sell.amount === r378Money(r374Total(sec)),
@@ -19505,7 +19526,7 @@ import { reviewCombinedLabor as r383Labor } from "@/app/(app)/estimator/parts-cs
     "#378 review grid: quantities drop trailing zeros; markup is blank at zero cost, negative below cost");
   const tabSrc = readFileSync(join(process.cwd(), EST_DIR, "steps/review-grid-tab.tsx"), "utf8");
   const stepSrc378 = readFileSync(join(process.cwd(), EST_DIR, "steps/review-step.tsx"), "utf8");
-  ok(tabSrc.includes("reviewSheetModel(sections, vendorQuotes, info.parts, venueRoomName, projectDiscounts, groups)") && tabSrc.includes("resolveCatalogSkusAction(skus)") && tabSrc.includes("exportReviewSheet()") &&
+  ok(tabSrc.includes("reviewSheetModel(sections, vendorQuotes, info.parts, venueRoomName, projectDiscounts, groups, rate)") && tabSrc.includes("resolveCatalogSkusAction(skus)") && tabSrc.includes("exportReviewSheet()") &&
      tabSrc.includes('target="_blank" rel="noopener noreferrer"'),
     "#378 review grid (source): the tab builds the spreadsheet's own model from the live estimate, offers the download, and opens links in a new tab");
   ok(stepSrc378.includes("<ReviewGridTab s={s} />") && !stepSrc378.includes("ReviewTabs") && !existsSync(join(process.cwd(), EST_DIR, "steps/review-tabs.tsx")),
@@ -19698,6 +19719,107 @@ async function reviewSheet374Checks(check: typeof ok): Promise<void> {
   check(text(5, 3) === "System cost — Rigging" && f(5, 10)?.formula === "SUM(I2:I4)" && f(5, 10)?.result === 200 + 120 + 4000 && f(6, 10)?.formula === "SUM(J2:J4)-SUM(I2:I4)",
     "#374 workbook: the labor rows sit inside the System cost / System markup SUM ranges (cost 4,320.00)");
   check(ws.getRow(3).getCell(6).value === 100 && text(3, 14) === "per hr", "#374 workbook: man-hours print qty 100 with the unit in Notes");
+}
+
+/* --- #390 (Jeff 2026-12-18: "I need to be allowed to type in the markup"): a typed box beside each markup slider --- */
+import { parseMarkupInput as m390Parse, markupShown as m390Shown, MARKUP_INPUT_MAX as m390Max } from "@/lib/estimate-reprice/markup-input";
+{
+  ok(m390Parse("35") === 35 && m390Parse("35%") === 35 && m390Parse(" 37.5 % ") === 37.5 && m390Parse("0") === 0 && m390Parse("150") === 150 && m390Parse(".5") === 0.5 && m390Parse("33.33") === 33.3 && m390Parse(40) === 40,
+    "#390 markup box: whole and decimal percents, with or without %, to one decimal place — and above the slider's 125%");
+  ok(["", " ", "abc", "-5", "1,2", "35%%", "%", "1e3", String(m390Max + 1), "NaN"].every((v) => m390Parse(v) === null) && m390Parse(undefined) === null && m390Parse(String(m390Max)) === m390Max,
+    "#390 markup box: empty, junk, negative and over-900% input change nothing");
+  ok(m390Shown(0.375) === "37.5" && m390Shown(0.38) === "38" && m390Shown(1.5) === "150" && m390Shown(0) === "0" && m390Shown(-0.00001) === "0" && m390Shown(Number.NaN) === "0",
+    "#390 markup box: shows the markup to one decimal, a whole percent without .0");
+  const hook390 = readFileSync(join(process.cwd(), EST_DIR, "use-estimator-state.ts"), "utf8");
+  const card390 = readFileSync(join(process.cwd(), EST_DIR, "section-card.tsx"), "utf8");
+  const build390 = readFileSync(join(process.cwd(), EST_DIR, "steps/build-step.tsx"), "utf8");
+  ok((hook390.match(/const pct = parseMarkupInput\(v\);\n    if \(pct == null\) return;/g) || []).length === 2 && !/parseInt\(v, 10\) \/ 100|parseFloat\(v\) \/ 100/.test(hook390),
+    "#390 markup box: both setters (all systems, one system) read the box and the slider through parseMarkupInput — junk never reprices to NaN");
+  ok(card390.includes("shown={markupShown(systemMarkup(sec))}") && card390.includes("onCommit={p.onSetMarkup}") && card390.includes("value={Math.min(125, sysMarkup)}")
+      && build390.includes("shown={markupShown(t.markup)}") && build390.includes("onCommit={setMarkupAll}") && build390.includes("value={Math.min(125, Math.round(t.markup * 100))}"),
+    "#390 markup box: a system's markup and Markup · all systems each have a TypedField beside the slider (the slider pins at 125% above it)");
+}
+
+/** #388 (docs/review-sheet-v2-brainstorm.md, Phase 1): with the rates, labor splits into supervisor / installer /
+ *  overtime hours and travel into miles, person-nights (#392) and person-days, each at its Estimating Rules rate; the
+ *  workbook points those rates at the Inputs tab and every closing figure is a formula that lands on the app. */
+async function reviewSheet388Checks(check: typeof ok): Promise<void> {
+  const near = (a: number, b: number) => Math.abs(a - b) < 0.005;
+  const rate = (sku: string) => ({ "RIG-LBR": 50, "RIG-OT": 75, "RIG-SUP": 60, "TVL-MIL": 0.7, "TVL-HTL": 150, "TVL-FOD": 50, "EQP-LIFT": 400, "SHP-PM": 65, "SHP-IN": 55, "DRF-SUB": 60 }[sku] || 0);
+  const draft: R374Draft = { discipline: "RIG", margin: "30", pmHrs: "", pmAuto: true, shopHrs: "6", drfHrs: "", drfAuto: true, misc: "",
+    mobs: [r374Mob("4", "5", "10", { sup: true, otHrs: "2", tripType: "travel", milesRT: "200", lift: true }), r374Mob("2", "3", "8", { milesRT: "40" })] };
+  let nid = 1;
+  const built = r374Build(r374Calc(draft, rate), "Rigging", () => nid++, "lg388");
+  const sec = r374With(r374Sec([r374It(900, "PART", "Truss", 2, 100)], { freightPct: 5, priceRound: 25 }), "lg388", built, draft);
+  const rows = r374Rows(sec, "", rate);
+  const by = (d: string) => rows.find((r) => r.desc === d);
+  const laborCost = built.reduce((a, x) => a + x.qty * x.cost, 0);
+  const laborSell = built.reduce((a, x) => a + r374Ext(x), 0);
+  check(near(rows.reduce((a, r) => a + r.qty * r.unitCost, 0), laborCost) && near(rows.reduce((a, r) => a + r.qty * r.lineSell, 0), laborSell),
+    "#388 labor split: the split rows' cost and sell still equal the labor lines' cost and sell, to the cent");
+  const sup = by("Supervisor hours — Rigging"), ins = by("Installer hours — Rigging"), ot = by("Overtime hours — Rigging");
+  check(!!sup && !!ins && !!ot && sup.unitCost === 60 && sup.rateKey === "RIG-SUP" && ins.unitCost === 50 && ins.rateKey === "RIG-LBR" && ot.unitCost === 75 && ot.rateKey === "RIG-OT" && ot.qty === 4 * 5 * 2
+      && sup.qty + ins.qty === 4 * 5 * 8 + 2 * 3 * 8 && [sup, ins, ot].every((r) => r.unit === "hr" && r.laborKind === "hours" && r.source === "Labor"),
+    "#388 labor split: man-hours become Supervisor / Installer / Overtime rows, each at its own rate (60 / 50 / 75) — straight time 208 hr, overtime 40 hr");
+  const mi = by("Mileage"), htl = by("Hotel"), fod = by("Per diem"), lift = by("Lift rental");
+  check(!!mi && !!htl && !!fod && !!lift && mi.qty === 200 * 2 + 40 * 3 && mi.unit === "mi" && mi.rateKey === "TVL-MIL" && htl.qty === 4 * 5 && htl.unit === "person-night" && htl.unitCost === 150
+      && fod.qty === 4 * 5 && fod.unit === "person-day" && lift.rateKey === "EQP-LIFT" && lift.laborKind === "lift" && [mi, htl, fod].every((r) => r.laborKind === "travel"),
+    "#388 labor split: travel is Mileage (mi, × vehicles, × days when local), Hotel (person-nights, #392) and Per diem (person-days) at their rates; the lift its own rental row");
+  const pm = by("Project management hours"), shop = by("In-house shop hours"), drf = by("Drafting hours");
+  check(!!pm && !!shop && !!drf && pm.rateKey === "SHP-PM" && shop.qty === 6 && shop.rateKey === "SHP-IN" && drf.rateKey === "DRF-SUB" && [pm, shop, drf].every((r) => r.laborKind === "shop"),
+    "#388 labor split: Shop & engineering becomes PM, in-house shop and drafting hours at their rates");
+  check(rows.every((r) => r.freight === false), "#388 / #389 labor split: every labor row is marked as bearing no freight (Jeff 2026-12-18: no freight on labor)");
+  // #392 (Jeff 2026-12-18): hotel is priced per person per night, not per room of 2.
+  const mob392 = r392Mob(r374Mob("3", "4", "8", { tripType: "travel" }), "RIG", rate);
+  check(mob392.hotelCost === 3 * 4 * 150 && mob392.vehicles === 2 && mob392.mileCost === 0,
+    "#392 hotel: a travel trip's hotel is people × nights × rate (3 × 4 × 150 = 1,800.00) — no longer a room per 2 crew; vehicles still seat 2");
+  check((r392Travel(mob392).find((t) => t.kind === "hotel")?.basis || "").startsWith("3 people × 4 nights × "),
+    "#392 hotel: the hotel line's basis reads people × nights");
+  const oldHotel = { ...sec, items: sec.items.map((x) => (x.laborTravel === "hotel" ? { ...x, cost: 2 * 5 * 150, price: 2 * 5 * 150 * 1.3 } : x)) };
+  const oldRow = r374Rows(oldHotel, "", rate).find((r) => r.desc === "Hotel");
+  check(!!oldRow && oldRow.unit === "room-night" && oldRow.qty === 2 * 5 && oldRow.rateKey === "TVL-HTL",
+    "#392 hotel: a hotel line priced before #392 (2 rooms × 5 nights) still splits on the review sheet, as room-nights");
+  const lump = r374Rows(sec, "");
+  check(lump.map((r) => r.desc).join("|") === "Labor (man-hours)|Travel|Shop & engineering|Lift rental" && lump.every((r) => !r.rateKey),
+    "#388 labor split: without the rates the rows are the #374 lumps, with no rate key");
+  const typedRows = r374Rows({ ...sec, items: sec.items.map((x) => (x.sku.startsWith("LAB-RIG") && x.desc.startsWith("Mobilization 1") ? { ...x, cost: x.cost + 1 } : x)) }, "", rate);
+  check(typedRows.some((r) => r.desc === "Labor (man-hours)") && typedRows.some((r) => r.desc === "Supervisor hours — Rigging"),
+    "#388 labor split: a line whose money the rates don't reproduce falls back to a lump row; the others still split");
+
+  // The workbook: rates on Inputs, formulas on Review, landing on the Estimator's price.
+  const blocks = r374Model([sec], [], {}, "", {}, [], rate);
+  const wb = new ExcelJS.Workbook();
+  await wb.xlsx.load(Buffer.from(await r374Xlsx(blocks)) as never);
+  const ws = wb.getWorksheet("Review")!;
+  const inp = wb.getWorksheet("Inputs")!;
+  const text = (r: number, c: number) => { const v = ws.getRow(r).getCell(c).value; return typeof v === "string" ? v : ""; };
+  const f = (r: number, c: number) => (ws.getRow(r).getCell(c).value || {}) as { formula?: string; result?: number };
+  const find = (label: string) => { for (let r = 1; r <= ws.rowCount; r++) if (text(r, 3) === label) return r; return -1; };
+  const supRow = find("Supervisor hours — Rigging");
+  const ref = /^Inputs!\$C\$(\d+)$/.exec(f(supRow, 7).formula || "");
+  check(!!ref && inp.getRow(Number(ref[1])).getCell(3).value === 60 && /Supervisor/i.test(String(inp.getRow(Number(ref[1])).getCell(1).value)) && /Placeholder cost/.test(String(inp.getRow(Number(ref[1])).getCell(2).value)) && f(supRow, 7).result === 60,
+    "#388 workbook: a rated labor row's Unit Cost is a reference to its rate on Inputs (marked a placeholder cost for crew hours)");
+  check(text(supRow, 15) === "N" && text(find("Truss"), 15) === "Y" && (f(find("Freight base"), 10).formula || "").startsWith("SUMIF(O") && f(find("Freight base"), 10).result === 200 && f(find("Freight"), 10).result === 10,
+    "#388 / #389 workbook: Freight? marks each row (labor N, the truss Y), and Freight base is a SUMIF over it — the truss's 200.00 alone, freight 10.00");
+
+  // #389 (Jeff 2026-12-18): no freight on labor — the rule rides on the line, so nothing already saved re-prices.
+  check(built.length > 0 && built.every((x) => x.noFreight === true && x.labor === true),
+    "#389 no freight on labor: every line Configure labor builds (hours, travel, lift, shop) is stamped noFreight");
+  check(r374FreightBase(sec) === 200 && r374Freight(sec) === 10,
+    "#389 no freight on labor: a system's freight is figured on its equipment only (5% of the truss's 200.00 = 10.00)");
+  const legacy389 = { ...sec, items: sec.items.map((x) => { const { noFreight: _nf, ...rest } = x; return x.labor ? rest : x; }) };
+  check(r374FreightBase(legacy389) === 200 + laborCost && r374Freight(legacy389) === Math.round((200 + laborCost) * 5) / 100,
+    "#389 no freight on labor: a labor line saved before #389 (no noFreight) keeps its freight — no saved or sent estimate changes price on open");
+  const sellRow = find("Package sell — Rigging");
+  const appSell = ws.getRow(sellRow + 1).getCell(10).value as number;
+  const amberCells = [...Array(ws.rowCount).keys()].filter((i) => i + 1 > supRow && ((ws.getRow(i + 1).getCell(10).fill as { fgColor?: { argb?: string } } | undefined)?.fgColor?.argb || ""));
+  check(near(appSell, r374Total(sec)) && near(f(sellRow, 10).result ?? -1, appSell) && amberCells.length === 0,
+    "#388 workbook: every closing figure is a formula (none falls back to the Estimator's) and Package sell lands on the system's price");
+  const rounding = find("Rounding");
+  check(/CEILING/.test(f(rounding, 10).formula || "") && near(((f(rounding - 1, 10).result ?? 0) + (f(rounding, 10).result ?? 0)) % 25, 0),
+    "#388 workbook: Rounding is a live CEILING to the price step on Inputs");
+  check(f(find("Grand total"), 10).formula === `SUM(J${find("Grand total") - 1}:J${find("Grand total") - 1})` && near(f(find("Grand total"), 10).result ?? -1, appSell),
+    "#388 workbook: one system — the Grand total is its Package sell");
 }
 
 /* --- #261: Quick Design plan text stays a fixed on-screen size however wide the plan draws; dimensions smaller still (D468) --- */
@@ -20091,11 +20213,11 @@ import type { LaborDraft as L270Draft, SpecItem as L270Item, SpecSection as L270
   ok(byKind("mileage").desc === "Mileage — Install" && byKind("hotel").desc === "Hotel — Install" && byKind("perdiem").desc === "Per diem — Install" && byKind("lift").desc === "Lift rental — Install",
     "#270 build: travel lines read '<Kind> — <mobilization label>'");
   ok(byKind("mileage").internalNote === "2 vehicles × 341.7 mi RT × $0.70/mi", `#270 basis: mileage (travel) — ${byKind("mileage").internalNote}`);
-  ok(byKind("hotel").internalNote === "2 rooms × 3 nights × $139", `#270 basis: hotel — ${byKind("hotel").internalNote}`);
+  ok(byKind("hotel").internalNote === "3 people × 3 nights × $139", `#270 basis: hotel — ${byKind("hotel").internalNote}`);
   ok(byKind("perdiem").internalNote === "3 crew × 3 days × $55", `#270 basis: per diem — ${byKind("perdiem").internalNote}`);
   ok(byKind("lift").internalNote === "1 rental × $875.33", `#270 basis: lift — ${byKind("lift").internalNote}`);
   ok(travel1[0].internalNote === "1 vehicle × 37.3 mi RT × 2 days × $0.70/mi", `#270 basis: local mileage runs every day — ${travel1[0].internalNote}`);
-  ok(byKind("mileage").cost === l270R2(2 * 341.7 * 0.7) && byKind("hotel").cost === 2 * 3 * 139 && byKind("perdiem").cost === 3 * 3 * 55 && byKind("lift").cost === 875.33,
+  ok(byKind("mileage").cost === l270R2(2 * 341.7 * 0.7) && byKind("hotel").cost === 3 * 3 * 139 && byKind("perdiem").cost === 3 * 3 * 55 && byKind("lift").cost === 875.33,
     "#270 build: each travel line costs exactly computeMob's own figure");
   ok(travel0.every((x) => x.price === priceOf(x.cost)), "#270 build: travel lines sell through the same labor markup");
   ok(byKind("mileage").sku.startsWith("LAB-MIL-") && byKind("hotel").sku.startsWith("LAB-HTL-") && byKind("perdiem").sku.startsWith("LAB-FOD-") && byKind("lift").sku.startsWith("LAB-LIFT-"),
@@ -40307,7 +40429,7 @@ import { partsListRows as pd366Rows, reviewSheetModel as pd366Model, partsRowNot
   ok(pd366Rows(secs, [], info).every((r) => !r.notes.some((n) => n.startsWith("Project pricing"))), "#366 sheet: without the map (older callers) no note is added");
   ok(pd366Model(secs, [], info, "", pd366D)[0].rows.some((r) => r.source === "Catalog — project discount 12%"), "#366 sheet: reviewSheetModel passes the map through");
   const hook = rd("src/app/(app)/estimator/use-estimator-state.ts");
-  ok(hook.includes("reviewSheetModel(sections, vendorQuotes, info, venueRoomName, projectDiscounts, groups)"), "#366 sheet: More ▾ → Review spreadsheet hands the estimate's discounts to the model");
+  ok(hook.includes("reviewSheetModel(sections, vendorQuotes, info, venueRoomName, projectDiscounts, groups, rate)"), "#366 sheet: More ▾ → Review spreadsheet hands the estimate's discounts to the model");
 }
 
 /* --- #366: the won project keeps "Project pricing to request" --- */
@@ -41473,6 +41595,7 @@ seeded()
   .then(runSuite("markupParityChecks", () => markupParityChecks(ok)))
   .then(runSuite("reviewSheet363Checks", () => reviewSheet363Checks(ok)))
   .then(runSuite("reviewSheet374Checks", () => reviewSheet374Checks(ok)))
+  .then(runSuite("reviewSheet388Checks", () => reviewSheet388Checks(ok)))
   .then(runSuite("bomModels365DbChecks", () => bomModels365DbChecks(ok)))
   .then(runSuite("etc368ClientChecks", () => etc368ClientChecks(ok)))
   .then(runSuite("etc368ApplyDbChecks", () => etc368ApplyDbChecks(ok)))

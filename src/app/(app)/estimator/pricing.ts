@@ -172,6 +172,12 @@ export function systemItemsCost(sec: SpecSection): number {
  *
  * #366: on each line's NORMAL cost (`normalCostOf` — its cost before any
  * project discount), so a project discount never moves the customer's price.
+ *
+ * #389 (Jeff 2026-12-18, "no freight on labor"): every line Configure labor
+ * builds — hours, travel, lift, shop, allowance — is stamped `noFreight`
+ * (`buildLaborItems`). The rule lives on the stored line, not here, so a
+ * labor line saved before #389 keeps its freight until its labor is updated:
+ * no estimate already saved or sent changes price on open.
  */
 export function systemFreightBase(sec: SpecSection): number {
   return sec.items.filter((x) => isSystemLine(x) && !x.noFreight).reduce((a, x) => a + x.qty * normalCostOf(x), 0);
@@ -754,14 +760,15 @@ export function computeMob(m: MobDraft, disc: string, rate: RateFn): MobCalc {
     : people * days * Math.max(0, scheduled - 8);
   const otCost = otHrs * rate(disc + "-OT");
   const supCost = supHrs * rate(disc + "-SUP");
-  const vehicles = people > 0 ? Math.ceil(people / 2) : 0; // 2 crew per vehicle/room
+  const vehicles = people > 0 ? Math.ceil(people / 2) : 0; // 2 crew per vehicle
   const milesRT = Math.max(0, parseFloat(m.milesRT) || 0);
   // local = drive round-trip every day; travel = drive there once
   const mileRate = rate("TVL-MIL");
   const hotelRate = rate("TVL-HTL");
   const foodRate = rate("TVL-FOD");
   const mileCost = (travel ? milesRT * vehicles : milesRT * vehicles * days) * mileRate;
-  const hotelCost = travel ? days * vehicles * hotelRate : 0;
+  // #392 (Jeff 2026-12-18): hotel is priced per person per night (it was a room per 2 crew).
+  const hotelCost = travel ? days * people * hotelRate : 0;
   const foodCost = travel ? people * days * foodRate : 0;
   const lifts = m.lift && days > 0 ? Math.ceil(days / 5) : 0;
   const liftRate = Math.max(0, parseFloat(m.liftRate || "") || rate("EQP-LIFT"));
@@ -894,7 +901,7 @@ export function mobTravelParts(m: MobCalc): MobTravelPart[] {
       kind: "hotel",
       label: "Hotel",
       cost: m.hotelCost,
-      basis: plural(m.vehicles, "room") + " × " + plural(m.days, "night") + " × " + unitRate(m.hotelRate),
+      basis: plural(m.people, "person", "people") + " × " + plural(m.days, "night") + " × " + unitRate(m.hotelRate),
     });
   if (m.foodCost > 0)
     parts.push({
@@ -972,6 +979,7 @@ export function buildLaborItems(r: LaborCalc, discLabel: string, nextId: () => n
       cost: laborCost,
       price: price(laborCost),
       labor: true,
+      noFreight: true, // #389 (Jeff 2026-12-18): no freight on labor
       comment,
       internalNote,
       mob: { type: label, days: m.days, crew: m.people, discipline: discLabel },
@@ -990,6 +998,7 @@ export function buildLaborItems(r: LaborCalc, discLabel: string, nextId: () => n
         cost: t.cost,
         price: t.price,
         labor: true,
+        noFreight: true, // #389 (Jeff 2026-12-18): no freight on labor
         internalNote: t.basis,
         laborTravel: t.kind,
         laborMobKey: mobKey,
@@ -1009,6 +1018,7 @@ export function buildLaborItems(r: LaborCalc, discLabel: string, nextId: () => n
       cost: round2(r.shopCost),
       price: price(r.shopCost),
       labor: true,
+      noFreight: true, // #389 (Jeff 2026-12-18): no freight on labor
       laborOverhead: "shop",
       ...tag,
     });
@@ -1025,6 +1035,7 @@ export function buildLaborItems(r: LaborCalc, discLabel: string, nextId: () => n
       cost: round2(r.misc),
       price: price(r.misc),
       labor: true,
+      noFreight: true, // #389 (Jeff 2026-12-18): no freight on labor
       laborOverhead: "misc",
       ...tag,
     });
