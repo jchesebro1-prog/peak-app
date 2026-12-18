@@ -14218,3 +14218,11 @@ Jeff decided this in chat on 2026-12-18 after the review-sheet Phase 1 report fl
 - **Default taken: a lift rental counts as labor here.** It is built by Configure labor and rides in the labor markup. The rental company delivers it, so freight on it was double-charged anyway.
 - **Default taken: nothing stored re-prices.** The rule lives on the line, not in the pricing math, so labor saved before #389 keeps its freight until someone clicks Update labor on that group. A sent estimate's price and documents do not move. A draft's price drops when its labor is rebuilt; the drop is the removed freight plus the 2% ACCTs and the rounding on it. Jeff decided 2026-12-18 to leave existing drafts as they are: there is no bulk re-stamp.
 - The review spreadsheet follows on its own: labor rows read Freight? N, and Freight base and Freight leave them out.
+
+## D1377. A typed markup box beside each markup slider (#390, 2026-12-18)
+
+Jeff, 2026-12-18: "I need to be allowed to type in the markup." Both markup sliders (a system's, and "Markup · all systems" in the rail) now have a `TypedField` box beside them. Like the other typed boxes (#382), it commits on Enter, on leaving the box, or after a pause in typing. It feeds the same setter as the slider: every line is repriced at cost × (1 + markup), and any typed system price is dropped.
+
+- Defaults taken: the box takes 0% to 900%, to one decimal place (`parseMarkupInput`, `src/lib/estimate-reprice/markup-input.ts`). The 900% ceiling stops a typo like 3500 from repricing every line. Empty, junk or out-of-range input changes nothing. Before this, a non-number reaching `setSystemMarkup` would have repriced every line to NaN.
+- The slider still runs 0–125%. Above 125% it sits at the right end while the box shows the real markup.
+- Not locked on a sent estimate, same as the slider. The lock did not cover the slider before this change either.

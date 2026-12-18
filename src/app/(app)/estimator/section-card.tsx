@@ -29,6 +29,7 @@ import { isCustomLineEditable } from "./custom-part-edit";
 import { isLaborLineEditable } from "./labor-group";
 import CatalogPicker from "./catalog-picker";
 import TypedField from "./typed-field";
+import { markupShown } from "@/lib/estimate-reprice/markup-input";
 import { MATERIAL_CSV_TEMPLATE, parseMaterialCsv, readCsvFile, summarizeCsvErrors, type ImportedMaterial } from "./material-csv";
 import { MAX_KEY_PRODUCTS, keyProductStar } from "./narrative";
 import { DISCIPLINES, DISCIPLINE_LABEL, autoDisciplineLabel, type ScopeDiscipline } from "@/lib/estimate-output/fields";
@@ -674,20 +675,31 @@ export default function SectionCard(p: SectionCardProps) {
                   type="range"
                   min={0}
                   max={125}
-                  value={sysMarkup}
+                  value={Math.min(125, sysMarkup)}
                   onChange={(e) => p.onSetMarkup(e.target.value)}
                   style={{ width: 120, accentColor: "var(--accent)", cursor: "pointer" }}
                 />
-                <span
-                  style={{
-                    fontFamily: "var(--font-mono)",
-                    fontSize: 12.5,
-                    fontWeight: 600,
-                    color: ACCENT_INK,
-                    minWidth: 34,
-                  }}
-                >
-                  {sysMarkup}%
+                {/* #390: type the markup — any value 0–900%, to one decimal; the slider stops at 125%. */}
+                <span style={{ display: "inline-flex", alignItems: "center", gap: 3 }}>
+                  <TypedField
+                    inputMode="decimal"
+                    shown={markupShown(systemMarkup(sec))}
+                    onCommit={p.onSetMarkup}
+                    title="Type this system's markup — reprices every line at cost × (1 + markup)"
+                    aria-label="System markup (%)"
+                    style={{
+                      width: 54,
+                      fontFamily: "var(--font-mono)",
+                      fontSize: 12.5,
+                      fontWeight: 600,
+                      color: ACCENT_INK,
+                      border: "1px solid #dfe2e8",
+                      borderRadius: 7,
+                      padding: "5px 8px",
+                      textAlign: "right",
+                    }}
+                  />
+                  <span style={{ fontFamily: "var(--font-mono)", fontSize: 12.5, fontWeight: 600, color: ACCENT_INK }}>%</span>
                 </span>
               </div>
             )}

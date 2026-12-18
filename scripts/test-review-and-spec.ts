@@ -19720,6 +19720,25 @@ async function reviewSheet374Checks(check: typeof ok): Promise<void> {
   check(ws.getRow(3).getCell(6).value === 100 && text(3, 14) === "per hr", "#374 workbook: man-hours print qty 100 with the unit in Notes");
 }
 
+/* --- #390 (Jeff 2026-12-18: "I need to be allowed to type in the markup"): a typed box beside each markup slider --- */
+import { parseMarkupInput as m390Parse, markupShown as m390Shown, MARKUP_INPUT_MAX as m390Max } from "@/lib/estimate-reprice/markup-input";
+{
+  ok(m390Parse("35") === 35 && m390Parse("35%") === 35 && m390Parse(" 37.5 % ") === 37.5 && m390Parse("0") === 0 && m390Parse("150") === 150 && m390Parse(".5") === 0.5 && m390Parse("33.33") === 33.3 && m390Parse(40) === 40,
+    "#390 markup box: whole and decimal percents, with or without %, to one decimal place — and above the slider's 125%");
+  ok(["", " ", "abc", "-5", "1,2", "35%%", "%", "1e3", String(m390Max + 1), "NaN"].every((v) => m390Parse(v) === null) && m390Parse(undefined) === null && m390Parse(String(m390Max)) === m390Max,
+    "#390 markup box: empty, junk, negative and over-900% input change nothing");
+  ok(m390Shown(0.375) === "37.5" && m390Shown(0.38) === "38" && m390Shown(1.5) === "150" && m390Shown(0) === "0" && m390Shown(-0.00001) === "0" && m390Shown(Number.NaN) === "0",
+    "#390 markup box: shows the markup to one decimal, a whole percent without .0");
+  const hook390 = readFileSync(join(process.cwd(), EST_DIR, "use-estimator-state.ts"), "utf8");
+  const card390 = readFileSync(join(process.cwd(), EST_DIR, "section-card.tsx"), "utf8");
+  const build390 = readFileSync(join(process.cwd(), EST_DIR, "steps/build-step.tsx"), "utf8");
+  ok((hook390.match(/const pct = parseMarkupInput\(v\);\n    if \(pct == null\) return;/g) || []).length === 2 && !/parseInt\(v, 10\) \/ 100|parseFloat\(v\) \/ 100/.test(hook390),
+    "#390 markup box: both setters (all systems, one system) read the box and the slider through parseMarkupInput — junk never reprices to NaN");
+  ok(card390.includes("shown={markupShown(systemMarkup(sec))}") && card390.includes("onCommit={p.onSetMarkup}") && card390.includes("value={Math.min(125, sysMarkup)}")
+      && build390.includes("shown={markupShown(t.markup)}") && build390.includes("onCommit={setMarkupAll}") && build390.includes("value={Math.min(125, Math.round(t.markup * 100))}"),
+    "#390 markup box: a system's markup and Markup · all systems each have a TypedField beside the slider (the slider pins at 125% above it)");
+}
+
 /** #388 (docs/review-sheet-v2-brainstorm.md, Phase 1): with the rates, labor splits into supervisor / installer /
  *  overtime hours and travel into miles, room-nights and person-days, each at its Estimating Rules rate; the
  *  workbook points those rates at the Inputs tab and every closing figure is a formula that lands on the app. */
