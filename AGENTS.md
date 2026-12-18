@@ -176,7 +176,10 @@ Account from the user menu. Everything below exists in the code today.
   to write, hosted also `--yes`; sent / won / lost and revisions untouched).
   **Hotel is per person per night** (#392, D1379): `computeMob` hotel =
   people × nights × rate (it was a room per 2 crew; vehicles still seat 2).
-  Stored labor keeps its old hotel until Update labor. Labor-category
+  Drafts saved before #392 are re-priced once by `npm run labor-hotel:reprice`
+  (#393, D1380: same rate, same line markup; report by default, `--commit`
+  to write, hosted also `--yes`; hand-edited hotel lines and sent / won /
+  lost estimates are left alone). Labor-category
   parts are not offered by the Estimator's part picker (`searchEstimatorCatalog`).
 - **Every Estimating Rules rate carries a "changed by / when" stamp** (#381):
   blob `pricing_rule_stamps`, written only when `setValue` / `resetValue` /

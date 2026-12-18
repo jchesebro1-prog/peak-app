@@ -24,6 +24,7 @@
     "davinci:enrich": "tsx scripts/davinci-enrich.ts",
     "part-docs:backfill": "tsx scripts/part-docs-backfill.ts",
     "labor-freight:restamp": "tsx scripts/restamp-labor-freight.ts",
+    "labor-hotel:reprice": "tsx scripts/reprice-labor-hotel.ts",
     "part-docs:davinci": "tsx scripts/part-docs-davinci.ts",
     "fixtures:convert": "tsx scripts/fixtures-convert.ts",
     "geo:recheck-venues": "tsx scripts/geo-recheck-venues.ts",

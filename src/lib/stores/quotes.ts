@@ -59,6 +59,7 @@ import { liveRenameRefs } from "@/lib/stores/catalog-renames";
 import { isBonusEligibleQuote } from "@/lib/estimate-bonus/rules";
 import { repriceAppliesTo, repriceForRevise, type RepricedOnRevise } from "@/lib/estimate-reprice/rules";
 import { restampDraftLaborFreight } from "@/lib/estimate-reprice/labor-freight";
+import { repriceDraftHotel } from "@/lib/estimate-reprice/labor-hotel";
 import type { BonusRates } from "@/lib/estimate-bonus/flags";
 import {
   buildBonusRecord, defaultAlternatesTaken, normalizeSplit, quoteHasBonusLines,
@@ -1244,6 +1245,25 @@ export async function restampLaborFreight(id: string, bonusRates: BonusRates): P
   const out = await patchQuote(id, (doc) => {
     const r = restampDraftLaborFreight(doc, bonusRates);
     if (!r) return;
+    hit = { before: doc.value, count: r.count };
+    doc.spec = { ...((doc.spec as object | null) || {}), sections: r.sections };
+    doc.value = r.value;
+    doc.margin = r.margin;
+    doc.updatedAt = Date.now();
+  });
+  return out && hit ? { quote: out, ...(hit as { before: number; count: number }) } : null;
+}
+
+/**
+ * #393 — one-time: a DRAFT's hotel lines re-priced per person (#392, D1379), under the row lock
+ * (`repriceDraftHotel`, src/lib/estimate-reprice/labor-hotel.ts). Re-checked as a draft here, so a draft sent
+ * between the report and the write is left alone. Bumps `updatedAt` like a save. Null when nothing changed.
+ */
+export async function repriceDraftHotelLines(id: string, bonusRates: BonusRates): Promise<{ quote: Quote; before: number; count: number } | null> {
+  let hit: { before: number; count: number } | null = null;
+  const out = await patchQuote(id, (doc) => {
+    const r = repriceDraftHotel(doc, bonusRates);
+    if (!r || !r.sections) return;
     hit = { before: doc.value, count: r.count };
     doc.spec = { ...((doc.spec as object | null) || {}), sections: r.sections };
     doc.value = r.value;
