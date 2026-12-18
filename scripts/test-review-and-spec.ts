@@ -19461,7 +19461,7 @@ async function reviewSheet363Checks(check: typeof ok): Promise<void> {
 
 /* --- #374: the Review spreadsheet lists each system's labor inside its block --- */
 import { reviewMoney as r378Money, reviewLaborRows as r374Rows, reviewSheetModel as r374Model, partsListRows as r374Parts, partsListCsvRows as r374Csv, partsListSkus as r374Skus, systemFees as r374Fees } from "@/app/(app)/estimator/parts-csv";
-import { buildLaborItems as r374Build, computeLabor as r374Calc, systemSellTotal as r374Total, lineExtSellOf as r374Ext } from "@/app/(app)/estimator/pricing";
+import { buildLaborItems as r374Build, computeLabor as r374Calc, systemSellTotal as r374Total, lineExtSellOf as r374Ext, systemFreightBase as r374FreightBase, systemFreight as r374Freight } from "@/app/(app)/estimator/pricing";
 import { withLaborGroup as r374With } from "@/app/(app)/estimator/labor-group";
 import { buildReviewWorkbook as r374Xlsx } from "@/app/(app)/estimator/review-sheet-xlsx";
 import type { SpecItem as R374Item, SpecSection as R374Section, MobDraft as R374Mob, LaborDraft as R374Draft } from "@/app/(app)/estimator/types";
@@ -19748,7 +19748,7 @@ async function reviewSheet388Checks(check: typeof ok): Promise<void> {
   const pm = by("Project management hours"), shop = by("In-house shop hours"), drf = by("Drafting hours");
   check(!!pm && !!shop && !!drf && pm.rateKey === "SHP-PM" && shop.qty === 6 && shop.rateKey === "SHP-IN" && drf.rateKey === "DRF-SUB" && [pm, shop, drf].every((r) => r.laborKind === "shop"),
     "#388 labor split: Shop & engineering becomes PM, in-house shop and drafting hours at their rates");
-  check(rows.every((r) => r.freight === true), "#388 labor split: every labor row is marked as bearing freight, as the Estimator charges it");
+  check(rows.every((r) => r.freight === false), "#388 / #389 labor split: every labor row is marked as bearing no freight (Jeff 2026-12-18: no freight on labor)");
   const lump = r374Rows(sec, "");
   check(lump.map((r) => r.desc).join("|") === "Labor (man-hours)|Travel|Shop & engineering|Lift rental" && lump.every((r) => !r.rateKey),
     "#388 labor split: without the rates the rows are the #374 lumps, with no rate key");
@@ -19769,8 +19769,17 @@ async function reviewSheet388Checks(check: typeof ok): Promise<void> {
   const ref = /^Inputs!\$C\$(\d+)$/.exec(f(supRow, 7).formula || "");
   check(!!ref && inp.getRow(Number(ref[1])).getCell(3).value === 60 && /Supervisor/i.test(String(inp.getRow(Number(ref[1])).getCell(1).value)) && /Placeholder cost/.test(String(inp.getRow(Number(ref[1])).getCell(2).value)) && f(supRow, 7).result === 60,
     "#388 workbook: a rated labor row's Unit Cost is a reference to its rate on Inputs (marked a placeholder cost for crew hours)");
-  check(text(supRow, 15) === "Y" && text(find("Truss"), 15) === "Y" && (f(find("Freight base"), 10).formula || "").startsWith("SUMIF(O"),
-    "#388 workbook: Freight? marks each row, and Freight base is a SUMIF over it");
+  check(text(supRow, 15) === "N" && text(find("Truss"), 15) === "Y" && (f(find("Freight base"), 10).formula || "").startsWith("SUMIF(O") && f(find("Freight base"), 10).result === 200 && f(find("Freight"), 10).result === 10,
+    "#388 / #389 workbook: Freight? marks each row (labor N, the truss Y), and Freight base is a SUMIF over it — the truss's 200.00 alone, freight 10.00");
+
+  // #389 (Jeff 2026-12-18): no freight on labor — the rule rides on the line, so nothing already saved re-prices.
+  check(built.length > 0 && built.every((x) => x.noFreight === true && x.labor === true),
+    "#389 no freight on labor: every line Configure labor builds (hours, travel, lift, shop) is stamped noFreight");
+  check(r374FreightBase(sec) === 200 && r374Freight(sec) === 10,
+    "#389 no freight on labor: a system's freight is figured on its equipment only (5% of the truss's 200.00 = 10.00)");
+  const legacy389 = { ...sec, items: sec.items.map((x) => { const { noFreight: _nf, ...rest } = x; return x.labor ? rest : x; }) };
+  check(r374FreightBase(legacy389) === 200 + laborCost && r374Freight(legacy389) === Math.round((200 + laborCost) * 5) / 100,
+    "#389 no freight on labor: a labor line saved before #389 (no noFreight) keeps its freight — no saved or sent estimate changes price on open");
   const sellRow = find("Package sell — Rigging");
   const appSell = ws.getRow(sellRow + 1).getCell(10).value as number;
   const amberCells = [...Array(ws.rowCount).keys()].filter((i) => i + 1 > supRow && ((ws.getRow(i + 1).getCell(10).fill as { fgColor?: { argb?: string } } | undefined)?.fgColor?.argb || ""));

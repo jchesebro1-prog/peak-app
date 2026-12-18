@@ -168,7 +168,10 @@ Account from the user menu. Everything below exists in the code today.
   seeded once from the catalog's Labor part costs (stamp `_seeded`); those
   catalog rows stay but nothing prices labor from them. Dollar rates — never add
   the blob to the markup conversion's `MARGIN_KEYS`.
-  Video's rates are hidden from the page but still stored (#381). Labor-category
+  Video's rates are hidden from the page but still stored (#381).
+  **No freight on labor** (#389, D1376): every line `buildLaborItems` writes
+  carries `noFreight`; labor saved before #389 keeps its freight until its
+  labor is updated (nothing stored re-prices). Labor-category
   parts are not offered by the Estimator's part picker (`searchEstimatorCatalog`).
 - **Every Estimating Rules rate carries a "changed by / when" stamp** (#381):
   blob `pricing_rule_stamps`, written only when `setValue` / `resetValue` /

@@ -14209,3 +14209,12 @@ Source: the build brief Jeff uploaded on 2026-12-17 and the 12/14 Sales/Design s
 - **Combined labor now includes Shop & engineering** (D6). It is still information only: Package sell never adds it.
 - The on-screen Review tab shows the main closing rows: cost, markup, Combined labor, Freight, both ACCTs, an unlisted amount when there is one, Rounding, tax, bond, and sell.
 - Known and kept as the app has it (flagged to Jeff, not changed): freight is charged on labor and travel cost, and hotel is priced per two-person room.
+
+## D1376. No freight on labor (#389, 2026-12-18)
+
+Jeff decided this in chat on 2026-12-18 after the review-sheet Phase 1 report flagged it. Until now a system's freight % was charged on the cost of every line except a vendor quote that includes freight. That meant labor and travel cost carried freight.
+
+- Every line Configure labor builds is stamped `noFreight` (`buildLaborItems`). That covers mobilization hours, mileage, hotel, per diem, lift rental, shop & engineering, and the allowance. `systemFreightBase` is unchanged: it already skips `noFreight` lines.
+- **Default taken: a lift rental counts as labor here.** It is built by Configure labor and rides in the labor markup. The rental company delivers it, so freight on it was double-charged anyway.
+- **Default taken: nothing stored re-prices.** The rule lives on the line, not in the pricing math, so labor saved before #389 keeps its freight until someone clicks Update labor on that group. A sent estimate's price and documents do not move. A draft's price drops when its labor is rebuilt; the drop is the removed freight plus the 2% ACCTs and the rounding on it. Re-stamping existing draft estimates in one pass is left to Jeff.
+- The review spreadsheet follows on its own: labor rows read Freight? N, and Freight base and Freight leave them out.

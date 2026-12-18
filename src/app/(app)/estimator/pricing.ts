@@ -172,6 +172,12 @@ export function systemItemsCost(sec: SpecSection): number {
  *
  * #366: on each line's NORMAL cost (`normalCostOf` — its cost before any
  * project discount), so a project discount never moves the customer's price.
+ *
+ * #389 (Jeff 2026-12-18, "no freight on labor"): every line Configure labor
+ * builds — hours, travel, lift, shop, allowance — is stamped `noFreight`
+ * (`buildLaborItems`). The rule lives on the stored line, not here, so a
+ * labor line saved before #389 keeps its freight until its labor is updated:
+ * no estimate already saved or sent changes price on open.
  */
 export function systemFreightBase(sec: SpecSection): number {
   return sec.items.filter((x) => isSystemLine(x) && !x.noFreight).reduce((a, x) => a + x.qty * normalCostOf(x), 0);
@@ -972,6 +978,7 @@ export function buildLaborItems(r: LaborCalc, discLabel: string, nextId: () => n
       cost: laborCost,
       price: price(laborCost),
       labor: true,
+      noFreight: true, // #389 (Jeff 2026-12-18): no freight on labor
       comment,
       internalNote,
       mob: { type: label, days: m.days, crew: m.people, discipline: discLabel },
@@ -990,6 +997,7 @@ export function buildLaborItems(r: LaborCalc, discLabel: string, nextId: () => n
         cost: t.cost,
         price: t.price,
         labor: true,
+        noFreight: true, // #389 (Jeff 2026-12-18): no freight on labor
         internalNote: t.basis,
         laborTravel: t.kind,
         laborMobKey: mobKey,
@@ -1009,6 +1017,7 @@ export function buildLaborItems(r: LaborCalc, discLabel: string, nextId: () => n
       cost: round2(r.shopCost),
       price: price(r.shopCost),
       labor: true,
+      noFreight: true, // #389 (Jeff 2026-12-18): no freight on labor
       laborOverhead: "shop",
       ...tag,
     });
@@ -1025,6 +1034,7 @@ export function buildLaborItems(r: LaborCalc, discLabel: string, nextId: () => n
       cost: round2(r.misc),
       price: price(r.misc),
       labor: true,
+      noFreight: true, // #389 (Jeff 2026-12-18): no freight on labor
       laborOverhead: "misc",
       ...tag,
     });

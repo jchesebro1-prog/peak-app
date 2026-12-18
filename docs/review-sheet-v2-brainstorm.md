@@ -104,7 +104,9 @@ Whether the 2% should be taxed while the 5% is not is a real question. They are 
 
 ### 2.8 Freight is a percentage of cost, not a dollar figure
 
-The brief lists Freight as "per system" (S1). In the app it is `freightPct` × the cost of the lines not marked no-freight, passed through with no markup (`systemFreight`, S4). On the sheet it should be a formula: freight % (Inputs) × SUMIF of Ext Cost where a "Freight?" column says Y.
+The brief lists Freight as "per system" (S1). In the app it is `freightPct` × the cost of the lines not marked no-freight, passed through with no markup (`systemFreight`, S4).
+
+**Decided 2026-12-18 by Jeff in chat: no freight on labor** (#389, DECISIONS D1376). Labor, travel, lift and shop lines built from then on are marked no-freight. Labor saved earlier keeps its freight until it is updated. On the sheet it should be a formula: freight % (Inputs) × SUMIF of Ext Cost where a "Freight?" column says Y.
 
 ### 2.9 Rounding can be a formula, not a typed number
 
@@ -219,6 +221,7 @@ Where it differs from §3's proposed layout:
 - **Crew and travel quantities are not inputs.** Hours, miles, room-nights and person-days come from the estimate as row quantities on Review; edit Qty there. Only the rates are on Inputs (one value each, for every system). Making crew size, days and miles inputs means rebuilding computeMob in formulas. That belongs with D1's labor sell rate in Phase 2.
 - **Labor Unit Sell is still the app's figure**, not rate × (1 + markup). Labor is cost × one markup, and the cost-share split can leave a cent on a row. D1 replaces this with a sell rate per hour.
 - **Unit-sell rounding (D8) is not in.** The app does not round unit sell.
+- **No freight on labor** (#389, 2026-12-18): labor rows read Freight? N on the sheet. The app follows the same rule.
 - **Amber fallback.** A closing formula that would miss the app's figure shows the app's figure in amber, with a note giving the formula's result. On a normal estimate none fire. They fire for hand-typed bonus lines, project discounts, and money that sits on no row.
 
 §6's checks still need the real est-1109 export and the live Estimating Rules values. Neither is in this repository.
